@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   getDocs,
+  DocumentData,
 } from "firebase/firestore";
 import { db } from "./firebase";
 
@@ -22,7 +23,7 @@ export type Category = {
   order: number;         // display order
   active: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  createdAt: any;
+  createdAt?: any;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,18 +45,41 @@ export async function deleteCategory(id: string) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function listenCategories(callback: (categories: any[]) => void) {
-  const q = query(collection(db, "categories"), orderBy("order", "asc"));
-  return onSnapshot(q, (snap) => {
-    const categories = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    callback(categories);
-  });
+  const colRef = collection(db, "categories");
+  const q = query(colRef, orderBy("order", "asc"));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const categories = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      callback(categories);
+    },
+    (err) => {
+      console.warn("listenCategories with orderBy failed, fallback without orderBy:", err);
+      return onSnapshot(colRef, (fallbackSnap) => {
+        const categories = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        categories.sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0));
+        callback(categories);
+      });
+    }
+  );
 }
 
 export async function getActiveCategories(): Promise<Category[]> {
-  const q = query(collection(db, "categories"), orderBy("order", "asc"));
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .filter((c: any) => c.active !== false) as Category[];
+  try {
+    const q = query(collection(db, "categories"), orderBy("order", "asc"));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as DocumentData) }))
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .filter((c: any) => c.active !== false) as Category[];
+  } catch (err) {
+    console.warn("getActiveCategories query failed, falling back to base collection:", err);
+    const snap = await getDocs(collection(db, "categories"));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as DocumentData) }))
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .filter((c: any) => c.active !== false) as Category[];
+  }
 }
