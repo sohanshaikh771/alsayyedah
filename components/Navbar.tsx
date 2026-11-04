@@ -11,6 +11,15 @@ import { useWishlist } from "@/lib/wishlist-store";
 import { getActiveCategories } from "@/lib/categories-firestore";
 import SearchBar from "./SearchBar";
 
+function toTitleCase(str: string): string {
+  if (!str) return "";
+  return str
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -37,8 +46,8 @@ export default function Navbar() {
         if (isMounted && data && data.length > 0) {
           setDynamicCategories(
             data.map((c) => ({
-              label: c.name,
-              href: `/shop?c=${c.slug}`,
+              label: toTitleCase(c.name),
+              href: `/shop?c=${c.slug.toLowerCase()}`,
             }))
           );
         }
@@ -57,7 +66,7 @@ export default function Navbar() {
     }
   }, [pathname]);
 
-  // Scroll listener for subtle shadow after 20px
+  // Scroll listener for subtle shadow
   useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 20);
@@ -72,14 +81,21 @@ export default function Navbar() {
   const itemCount = mounted ? totalItems : 0;
   const wishlistCount = mounted ? totalWishlistItems : 0;
 
+  // Title Case categories
   const defaultCategoryLinks = [
     { label: "Abaya", href: "/shop?c=abaya" },
-    { label: "Burkha", href: "/shop?c=burkha" },
-    { label: "Niqab", href: "/shop?c=niqab" },
     { label: "Hijab", href: "/shop?c=hijab" },
+    { label: "Niqab", href: "/shop?c=niqab" },
+    { label: "Khimmar", href: "/shop?c=khimmar" },
   ];
 
-  const categoryLinks = dynamicCategories.length > 0 ? dynamicCategories : defaultCategoryLinks;
+  const categoryLinks =
+    dynamicCategories.length > 0
+      ? dynamicCategories.map((c) => ({
+          ...c,
+          label: toTitleCase(c.label),
+        }))
+      : defaultCategoryLinks;
 
   const navLinks = [
     { label: "Shop", href: "/shop" },
@@ -100,20 +116,28 @@ export default function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-50 bg-cream/95 backdrop-blur-md border-b border-sand transition-shadow duration-300 ${
-        scrolled ? "shadow-md" : ""
+      className={`sticky top-0 z-50 bg-cream/95 backdrop-blur-md border-b border-sand transition-all duration-300 ${
+        scrolled ? "shadow-md border-sand/80" : ""
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14 md:h-20">
-          {/* Left: Brand Logo */}
-          <div className="flex-shrink-0">
-            <Link href="/" className="flex items-baseline gap-1.5 md:gap-3 group select-none whitespace-nowrap">
-              <span className="font-italiana text-lg md:text-4xl text-taupe tracking-[0.08em] md:tracking-[0.12em] group-hover:text-gold transition-colors duration-300">
+        <div className="flex items-center justify-between h-16 md:h-20">
+          {/* 1. Left: Brand Logo with vertical gold divider */}
+          <div className="flex-shrink-0 flex items-center">
+            <Link
+              href="/"
+              className="flex items-center group select-none whitespace-nowrap"
+              title="ALSayyedah Home"
+            >
+              <span className="font-italiana text-xl sm:text-2xl md:text-3xl lg:text-4xl text-taupe tracking-[0.08em] md:tracking-[0.12em] group-hover:text-gold transition-colors duration-300 leading-none">
                 ALSayyedah
               </span>
-              <span 
-                className="font-amiri text-xs md:text-2xl text-gold/70 group-hover:text-gold transition-colors duration-300" 
+              <span
+                className="w-px h-5 md:h-6 bg-gold/30 mx-2 md:mx-2.5 self-center"
+                aria-hidden="true"
+              />
+              <span
+                className="font-amiri text-base sm:text-lg md:text-xl lg:text-2xl text-gold/80 group-hover:text-gold transition-colors duration-300 leading-none"
                 dir="rtl"
               >
                 السيدة
@@ -121,25 +145,27 @@ export default function Navbar() {
             </Link>
           </div>
 
-          {/* Center: Desktop Nav Links with Animated Underline */}
-          <nav className="hidden md:flex items-center space-x-8">
+          {/* 2. Center: Desktop Nav Links (perfectly centered, gap-6 lg:gap-8, Title Case, gold underline) */}
+          <nav className="hidden md:flex items-center justify-center flex-1 gap-6 lg:gap-8 mx-4">
             {navLinks.map((link) => {
               const active = isLinkActive(link.href);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`relative py-2 text-sm font-medium tracking-wide group transition-colors duration-300 ${
-                    active ? "text-gold" : "text-taupe hover:text-gold"
+                  className={`group relative py-2 text-sm tracking-wide transition-colors duration-300 ${
+                    active
+                      ? "text-gold font-semibold"
+                      : "text-taupe font-medium hover:text-gold"
                   }`}
                 >
                   <span>{link.label}</span>
-                  {/* Animated underline */}
+                  {/* Smooth 2px gold underline on hover and active */}
                   <span
-                    className={`absolute bottom-0 left-0 right-0 h-0.5 bg-gold rounded-full transition-transform duration-300 origin-left ${
+                    className={`absolute bottom-0 left-0 right-0 h-[2px] bg-gold rounded-full transition-all duration-300 origin-left ${
                       active
-                        ? "scale-x-100"
-                        : "scale-x-0 group-hover:scale-x-100"
+                        ? "scale-x-100 opacity-100"
+                        : "scale-x-0 opacity-0 group-hover:scale-x-100 group-hover:opacity-100"
                     }`}
                   />
                 </Link>
@@ -147,50 +173,52 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Right Side Icons */}
-          <div className="flex items-center gap-1.5 md:gap-4">
-            {/* a) Search Icon */}
-            <SearchBar />
+          {/* 3. Right: Icons & Actions (gap-3 lg:gap-4, items-center) */}
+          <div className="flex-shrink-0 flex items-center gap-3 lg:gap-4">
+            {/* Search Icon */}
+            <div className="flex items-center">
+              <SearchBar />
+            </div>
 
-            {/* b) Wishlist Icon */}
+            {/* Wishlist Icon */}
             <Link
               href="/wishlist"
-              className="relative p-1.5 md:p-2 min-w-[36px] min-h-[36px] md:min-w-[40px] md:min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
+              className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
               aria-label="Wishlist"
               title="Wishlist"
             >
-              <Heart className="w-[18px] h-[18px] md:w-5 md:h-5 transition-transform duration-200 group-hover:scale-110" />
+              <Heart className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
               {wishlistCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-gold text-white text-[8px] md:text-[10px] w-3 h-3 md:w-4 md:h-4 rounded-full flex items-center justify-center font-semibold shadow-xs">
+                <span className="absolute -top-1 -right-1 bg-gold text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs pointer-events-none leading-none">
                   {wishlistCount}
                 </span>
               )}
             </Link>
 
-            {/* c) Cart Icon */}
+            {/* Cart Icon */}
             <Link
               href="/cart"
-              className="relative p-1.5 md:p-2 min-w-[36px] min-h-[36px] md:min-w-[40px] md:min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
+              className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
               aria-label="Shopping Cart"
               title="Shopping Cart"
             >
-              <ShoppingBag className="w-[18px] h-[18px] md:w-5 md:h-5 transition-transform duration-200 group-hover:scale-110" />
+              <ShoppingBag className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
               {itemCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-gold text-white text-[8px] md:text-[10px] w-3 h-3 md:w-4 md:h-4 rounded-full flex items-center justify-center font-semibold shadow-xs">
+                <span className="absolute -top-1 -right-1 bg-gold text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs pointer-events-none leading-none">
                   {itemCount}
                 </span>
               )}
             </Link>
 
-            {/* d & e & f) User / Admin / Auth Section: DESKTOP ONLY (hidden md:flex) */}
-            <div className="hidden md:flex items-center space-x-2">
+            {/* User / Admin section: Desktop */}
+            <div className="hidden md:flex items-center gap-3">
               {user ? (
-                <div className="flex items-center space-x-2 text-sm text-taupe">
-                  {/* d) Admin badge */}
+                <div className="flex items-center gap-2.5">
+                  {/* Premium Admin Badge */}
                   {isAdmin && (
                     <Link
                       href="/admin"
-                      className="bg-gold text-white px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider hover:bg-gold/90 transition-colors shadow-xs uppercase mr-1"
+                      className="bg-gold/15 text-gold border border-gold/30 px-2.5 py-1 rounded text-[10px] font-bold tracking-widest uppercase hover:bg-gold hover:text-white transition"
                       title="Admin Panel"
                     >
                       ADMIN
@@ -204,7 +232,7 @@ export default function Navbar() {
                     title="My Account"
                     aria-label="My Account"
                   >
-                    <User className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" />
+                    <User className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
                   </Link>
                 </div>
               ) : (
@@ -218,11 +246,11 @@ export default function Navbar() {
             </div>
 
             {/* Mobile Menu Toggle Button */}
-            <div className="flex md:hidden">
+            <div className="flex md:hidden items-center">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-1.5 min-w-[36px] min-h-[36px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 focus:outline-none cursor-pointer flex items-center justify-center"
+                className="p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 focus:outline-none cursor-pointer flex items-center justify-center"
                 aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               >
                 {mobileMenuOpen ? (
@@ -254,10 +282,10 @@ export default function Navbar() {
                     key={link.href}
                     href={link.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`py-3 px-6 text-sm font-medium tracking-wide border-b border-sand/50 transition-colors flex items-center justify-between ${
+                    className={`py-3.5 px-6 text-sm tracking-wide border-b border-sand/50 transition-colors flex items-center justify-between ${
                       active
                         ? "bg-beige text-gold font-semibold"
-                        : "text-taupe hover:bg-beige/60 hover:text-gold"
+                        : "text-taupe font-medium hover:bg-beige/60 hover:text-gold"
                     }`}
                   >
                     <span>{link.label}</span>
@@ -269,18 +297,18 @@ export default function Navbar() {
               <Link
                 href="/wishlist"
                 onClick={() => setMobileMenuOpen(false)}
-                className={`py-3 px-6 text-sm font-medium tracking-wide border-b border-sand/50 transition-colors flex items-center justify-between ${
+                className={`py-3.5 px-6 text-sm tracking-wide border-b border-sand/50 transition-colors flex items-center justify-between ${
                   pathname === "/wishlist"
                     ? "bg-beige text-gold font-semibold"
-                    : "text-taupe hover:bg-beige/60 hover:text-gold"
+                    : "text-taupe font-medium hover:bg-beige/60 hover:text-gold"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <Heart className="w-4 h-4" />
+                <div className="flex items-center gap-2.5">
+                  <Heart className="w-4 h-4 text-taupe" />
                   <span>Wishlist</span>
                 </div>
                 {wishlistCount > 0 && (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gold text-white">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold text-white shadow-xs">
                     {wishlistCount}
                   </span>
                 )}
@@ -289,30 +317,31 @@ export default function Navbar() {
 
             <div className="p-4 bg-beige/40 flex items-center justify-between">
               {user ? (
-                <div className="flex items-center gap-3">
-                  {isAdmin && (
-                    <Link
-                      href="/admin"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="bg-gold text-white px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase"
-                    >
-                      ADMIN
-                    </Link>
-                  )}
+                <div className="flex items-center justify-between w-full">
                   <Link
                     href="/account"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-1.5 text-sm font-medium text-taupe hover:text-gold transition-colors"
+                    className="flex items-center gap-2 text-sm font-medium text-taupe hover:text-gold transition-colors"
                   >
                     <User className="w-4 h-4" />
                     <span>My Account</span>
                   </Link>
+
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="bg-gold/15 text-gold border border-gold/30 px-2.5 py-1 rounded text-[10px] font-bold tracking-widest uppercase hover:bg-gold hover:text-white transition"
+                    >
+                      ADMIN
+                    </Link>
+                  )}
                 </div>
               ) : (
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full bg-taupe text-cream py-2.5 rounded-md text-xs font-medium uppercase tracking-wider text-center hover:bg-gold transition-colors"
+                  className="w-full bg-taupe text-cream py-2.5 rounded-md text-xs font-medium uppercase tracking-wider text-center hover:bg-gold transition-colors font-sans shadow-xs"
                 >
                   Login
                 </Link>
