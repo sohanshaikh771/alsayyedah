@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -16,6 +16,9 @@ import {
   X,
   Loader2,
   ArrowRight,
+  Gift,
+  Copy,
+  Check,
 } from "lucide-react";
 import { FcGoogle } from "react-icons/fc";
 import Navbar from "@/components/Navbar";
@@ -26,6 +29,7 @@ import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
 import toast from "react-hot-toast";
 import { OrderItem } from "@/lib/orders-firestore";
+import { getUserCoupons, generateWelcomeCoupon, Coupon } from "@/lib/coupons-firestore";
 import {
   Address,
   INDIAN_STATES,
@@ -110,6 +114,22 @@ function formatOrderDate(createdAt: unknown): string {
   return "Recent";
 }
 
+// Formats coupon expiration date
+function formatCouponDate(validTill?: string): string {
+  if (!validTill) return "30 days";
+  try {
+    const d = new Date(validTill);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    }
+  } catch {}
+  return validTill;
+}
+
 function AccountContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -119,7 +139,13 @@ function AccountContent() {
   // Active tab state
   const tabParam = searchParams.get("tab");
   const activeTab =
-    tabParam === "orders" ? "orders" : tabParam === "addresses" ? "addresses" : "profile";
+    tabParam === "orders"
+      ? "orders"
+      : tabParam === "addresses"
+      ? "addresses"
+      : tabParam === "rewards"
+      ? "rewards"
+      : "profile";
 
   // Login action state
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -132,6 +158,12 @@ function AccountContent() {
   // Addresses state
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loadingAddresses, setLoadingAddresses] = useState(true);
+
+  // Rewards / Coupons state
+  const [rewards, setRewards] = useState<Coupon[]>([]);
+  const [loadingRewards, setLoadingRewards] = useState(true);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const isGeneratingRewardRef = useRef(false);
 
   // Address modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -218,6 +250,128 @@ function AccountContent() {
 
     return () => unsubscribe();
   }, [user]);
+
+  // Fetch & Generate rewards for current user
+  useEffect(() => {
+    if (!user) {
+      setRewards([]);
+      setLoadingRewards(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadRewards = async () => {
+      setLoadingRewards(true);
+      try {
+        let list = await getUserCoupons(user.uid);
+
+        // If no coupons exist for this user at all in the database, auto-generate welcome coupon
+        if (list.length === 0 && !isGeneratingRewardRef.current) {
+          isGeneratingRewardRef.current = true;
+          try {
+            await generateWelcomeCoupon(user.uid);
+            list = await getUserCoupons(user.uid);
+          } catch (genErr) {
+            console.error("Error generating welcome coupon:", genErr);
+          } finally {
+            isGeneratingRewardRef.current = false;
+          }
+        }
+
+        if (!isMounted) return;
+
+        // Sort: active ones first, then descending by createdAt
+        const todayStr = new Date().toISOString().split("T")[0];
+        list.sort((a, b) => {
+          const aExpired = Boolean(a.validTill && a.validTill < todayStr);
+          const bExpired = Boolean(b.validTill && b.validTill < todayStr);
+          if (aExpired !== bExpired) return aExpired ? 1 : -1;
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const getMillis = (ts: any) => {
+            if (!ts) return 0;
+            if (typeof ts.toMillis === "function") return ts.toMillis();
+            if (typeof ts.seconds === "number") return ts.seconds * 1000;
+            if (ts instanceof Date) return ts.getTime();
+            return new Date(ts).getTime() || 0;
+          };
+          return getMillis(b.createdAt) - getMillis(a.createdAt);
+        });
+
+        setRewards(list);
+      } catch (err) {
+        console.error("Error loading user rewards:", err);
+      } finally {
+        if (isMounted) {
+          setLoadingRewards(false);
+        }
+      }
+    };
+
+    loadRewards();
+
+    // Real-time listener for any new or updated coupons
+    const q = query(
+      collection(db, "coupons"),
+      where("userId", "==", user.uid)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!isMounted) return;
+        const list: Coupon[] = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        })) as Coupon[];
+
+        if (list.length === 0 && !isGeneratingRewardRef.current) {
+          return;
+        }
+
+        const todayStr = new Date().toISOString().split("T")[0];
+        list.sort((a, b) => {
+          const aExpired = Boolean(a.validTill && a.validTill < todayStr);
+          const bExpired = Boolean(b.validTill && b.validTill < todayStr);
+          if (aExpired !== bExpired) return aExpired ? 1 : -1;
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const getMillis = (ts: any) => {
+            if (!ts) return 0;
+            if (typeof ts.toMillis === "function") return ts.toMillis();
+            if (typeof ts.seconds === "number") return ts.seconds * 1000;
+            if (ts instanceof Date) return ts.getTime();
+            return new Date(ts).getTime() || 0;
+          };
+          return getMillis(b.createdAt) - getMillis(a.createdAt);
+        });
+
+        setRewards(list);
+        setLoadingRewards(false);
+      },
+      (err) => {
+        console.error("Error listening to user coupons:", err);
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [user, activeTab]);
+
+  // Copy coupon handler
+  const handleCopyCoupon = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      toast.success("Coupon Copied!");
+      setTimeout(() => setCopiedCode(null), 2500);
+    } catch {
+      toast.error("Failed to copy code");
+    }
+  };
 
   // Handle Google Login
   const handleGoogleLogin = async () => {
@@ -557,6 +711,24 @@ function AccountContent() {
                   {addresses.length > 0 && (
                     <span className="text-[10px] sm:text-xs bg-cream/20 lg:bg-taupe/10 text-current px-1.5 py-0.5 rounded-full font-medium">
                       {addresses.length}
+                    </span>
+                  )}
+                </Link>
+
+                {/* Tab: Rewards */}
+                <Link
+                  href="/account?tab=rewards"
+                  className={`flex items-center gap-2 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm whitespace-nowrap transition-colors duration-150 rounded-full lg:rounded-md flex-shrink-0 min-h-[40px] ${
+                    activeTab === "rewards"
+                      ? "bg-taupe text-cream lg:bg-beige lg:text-taupe font-medium shadow-xs"
+                      : "text-taupe/70 bg-sand/30 lg:bg-transparent hover:bg-beige/50"
+                  }`}
+                >
+                  <Gift className="w-4 h-4 shrink-0" />
+                  <span>My Rewards</span>
+                  {rewards.length > 0 && (
+                    <span className="text-[10px] sm:text-xs bg-cream/20 lg:bg-taupe/10 text-current px-1.5 py-0.5 rounded-full font-medium">
+                      {rewards.length}
                     </span>
                   )}
                 </Link>
@@ -902,6 +1074,167 @@ function AccountContent() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ----------------- TAB 4: REWARDS ----------------- */}
+            {activeTab === "rewards" && (
+              <div>
+                <div className="flex items-center justify-between pb-4 sm:pb-6 mb-6 border-b border-sand">
+                  <div>
+                    <h1 className="font-serif text-2xl font-medium text-taupe">
+                      My Rewards
+                    </h1>
+                    <p className="text-xs sm:text-sm text-taupe/60 mt-1">
+                      Exclusive discount coupons and reward codes for your account.
+                    </p>
+                  </div>
+                </div>
+
+                {loadingRewards ? (
+                  <div className="space-y-4">
+                    {[1, 2].map((i) => (
+                      <div
+                        key={i}
+                        className="bg-cream border border-sand rounded-xl p-6 animate-pulse relative overflow-hidden"
+                      >
+                        <div className="h-6 w-32 bg-sand/50 rounded mb-2" />
+                        <div className="h-4 w-48 bg-sand/30 rounded mb-4" />
+                        <div className="h-12 w-full bg-sand/40 rounded mb-4" />
+                        <div className="h-4 w-36 bg-sand/30 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                ) : rewards.length === 0 ? (
+                  <div className="bg-cream border border-sand rounded-xl p-8 sm:p-12 text-center shadow-xs">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-sand/40 flex items-center justify-center mx-auto mb-4 text-taupe/70">
+                      <Gift className="w-7 h-7 sm:w-8 sm:h-8" />
+                    </div>
+                    <h3 className="font-serif text-lg sm:text-xl font-medium text-taupe mb-2">
+                      No rewards yet
+                    </h3>
+                    <p className="text-xs sm:text-sm text-taupe/60 max-w-sm mx-auto mb-6">
+                      You do not have any coupons or reward codes active at the moment. Keep an eye out for seasonal offers and special promotions!
+                    </p>
+                    <Link
+                      href="/shop"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-taupe text-cream hover:bg-gold transition-colors text-xs sm:text-sm font-medium rounded-lg shadow-xs"
+                    >
+                      <span>Explore Shop</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                    {rewards.map((coupon) => {
+                      const todayStr = new Date().toISOString().split("T")[0];
+                      const isExpired = Boolean(
+                        coupon.validTill && coupon.validTill < todayStr
+                      );
+                      const isUsed = Boolean(
+                        coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses
+                      );
+                      const isCopied = copiedCode === coupon.code;
+
+                      const discountBadgeText =
+                        coupon.type === "percentage"
+                          ? `${coupon.value}% OFF`
+                          : `₹${coupon.value} OFF`;
+
+                      return (
+                        <div
+                          key={coupon.id}
+                          className={`bg-cream border border-sand rounded-xl p-6 relative overflow-hidden shadow-sm flex flex-col justify-between transition-all duration-200 ${
+                            isExpired || isUsed
+                              ? "opacity-60 grayscale-[30%]"
+                              : "hover:border-gold/60 hover:shadow-md"
+                          }`}
+                        >
+                          {/* Top Right Ribbon / Badge */}
+                          <div
+                            className={`absolute top-0 right-0 text-xs px-3 py-1 rounded-bl-lg font-semibold tracking-wide ${
+                              isExpired
+                                ? "bg-rose-600 text-white"
+                                : isUsed
+                                ? "bg-stone-500 text-white"
+                                : "bg-gold text-white"
+                            }`}
+                          >
+                            {isExpired
+                              ? "Expired"
+                              : isUsed
+                              ? "Used"
+                              : discountBadgeText}
+                          </div>
+
+                          {/* Title & Subtext */}
+                          <div className="pr-16">
+                            <h3 className="font-serif text-xl text-taupe font-medium">
+                              {coupon.isWelcomeCoupon ? "Welcome Reward" : "Reward Coupon"}
+                            </h3>
+                            <p className="text-sm text-taupe/70 mt-1">
+                              {coupon.isWelcomeCoupon
+                                ? "Get 10% off on your first order."
+                                : `Get ${coupon.value}% off on your purchase.`}
+                            </p>
+                          </div>
+
+                          {/* Code Box (mt-4 mb-4) */}
+                          <div className="border-2 border-dashed border-gold/50 bg-beige/50 rounded-lg p-3 flex justify-between items-center mt-4 mb-4">
+                            <span className="font-mono text-lg font-bold tracking-widest text-taupe select-all">
+                              {coupon.code}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCoupon(coupon.code)}
+                              disabled={isExpired || isUsed}
+                              title={
+                                isExpired
+                                  ? "Coupon expired"
+                                  : isUsed
+                                  ? "Coupon used"
+                                  : "Copy coupon"
+                              }
+                              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                                isCopied
+                                  ? "bg-emerald-600 text-white"
+                                  : isExpired || isUsed
+                                  ? "bg-sand/40 text-taupe/40 cursor-not-allowed"
+                                  : "bg-taupe text-cream hover:bg-gold"
+                              }`}
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          {/* Footer */}
+                          <div className="flex items-center justify-between pt-2 border-t border-sand/60">
+                            <span
+                              className={`text-xs font-medium ${
+                                isExpired ? "text-rose-700" : "text-red-500"
+                              }`}
+                            >
+                              Valid till: {formatCouponDate(coupon.validTill)}
+                            </span>
+                            <span className="text-xs text-taupe/60 font-medium">
+                              Min Order: ₹{coupon.minOrder || 0}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -7,7 +7,6 @@ import { FaWhatsapp } from "react-icons/fa";
 import { motion } from "framer-motion";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import NewsletterSignup from "@/components/NewsletterSignup";
 import FeaturedProductsClient from "@/components/FeaturedProductsClient";
 import CategoryGrid from "@/components/CategoryGrid";
 import BrandStorySlider from "@/components/BrandStorySlider";
@@ -389,9 +388,6 @@ export default function HomeClient({
             </div>
           </div>
         </section>
-
-        {/* 5. NEWSLETTER SIGNUP */}
-        <NewsletterSignup />
       </main>
 
       <Footer />

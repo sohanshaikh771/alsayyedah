@@ -1,5 +1,5 @@
 import React from "react";
-import { getFeaturedProducts, getAllProducts, Product } from "@/lib/products-firestore";
+import { getFeaturedProducts, getAllProducts } from "@/lib/products-firestore";
 import { getSiteContent } from "@/lib/content-firestore";
 import HomeClient from "@/components/HomeClient";
 
