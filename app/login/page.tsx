@@ -36,23 +36,23 @@ export default function LoginPage() {
 
   if (user) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-cream via-beige to-sand p-6 text-center">
-        <div className="max-w-md w-full bg-cream rounded-xl shadow-lg border border-sand p-8">
-          <p className="font-italiana text-3xl text-taupe tracking-[0.12em] mb-1">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-cream p-6 text-center">
+        <div className="max-w-md w-full bg-white rounded-xl shadow-lg border border-sand border-t-4 border-t-gold p-8">
+          <p className="font-italiana text-4xl text-taupe tracking-[0.12em] mb-1">
             ALSayyedah
           </p>
-          <p className="font-amiri text-lg text-gold/70 mb-6" dir="rtl">
+          <p className="font-amiri text-lg text-gold mb-6" dir="rtl">
             السيدة
           </p>
           <h1 className="font-serif text-2xl text-taupe mb-2">
             You are already logged in
           </h1>
           <p className="text-sm text-taupe/70 mb-6">
-            Redirecting you to the home page...
+            Redirecting you to the storefront...
           </p>
           <Link
             href="/"
-            className="inline-block bg-taupe text-cream px-6 py-3 rounded-md hover:bg-gold transition font-medium text-sm shadow-sm"
+            className="inline-block bg-taupe text-cream px-6 py-3 rounded-lg hover:bg-gold transition font-medium text-sm shadow-sm"
           >
             Go to Home
           </Link>
@@ -62,83 +62,108 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-cream via-beige to-sand flex">
-      {/* LEFT COLUMN — Brand Visual (hidden on mobile, lg:flex) */}
+    <div className="min-h-screen bg-cream flex flex-col lg:flex-row">
+      {/* 1. LEFT COLUMN — The Brand Side (50% on desktop, hidden on mobile) */}
       <motion.div
-        initial={{ opacity: 0, x: -30 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
-        className="hidden lg:flex lg:w-1/2 relative overflow-hidden"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.8, ease: "easeOut" }}
+        className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-sand flex-col justify-between p-12 xl:p-16"
       >
-        {/* Background gradient */}
-        <div className="absolute inset-0 bg-gradient-to-br from-sand via-beige to-cream" />
+        {/* Background Image of Modest Fashion / Brand */}
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-transform duration-1000 scale-105"
+          style={{ backgroundImage: "url('/brand-story.jpg')" }}
+        />
 
-        {/* Decorative Arabic calligraphy watermark */}
-        <div className="absolute inset-0 flex items-center justify-center select-none pointer-events-none">
-          <p className="font-amiri text-[200px] text-gold/10 leading-none" dir="rtl">
+        {/* Fallback rich gradient if image is not loaded */}
+        <div className="absolute inset-0 bg-gradient-to-br from-taupe/90 via-black/80 to-taupe/90 -z-10" />
+
+        {/* Dark gradient overlay (bg-black/40 + vertical gradient for maximum text legibility) */}
+        <div className="absolute inset-0 bg-black/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/40" />
+
+        {/* Top: Small tag */}
+        <div className="relative z-10">
+          <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/15 text-xs text-cream uppercase tracking-widest font-sans">
+            <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+            Haute Modesty & Timeless Elegance
+          </div>
+        </div>
+
+        {/* Center: Brand identity */}
+        <div className="relative z-10 my-auto py-10 max-w-lg">
+          <Link href="/" className="group inline-block">
+            <h2 className="font-italiana text-6xl xl:text-7xl text-cream tracking-[0.12em] group-hover:text-sand transition-colors duration-300 drop-shadow-md">
+              ALSayyedah
+            </h2>
+          </Link>
+
+          <p className="font-amiri text-3xl text-gold mt-2 tracking-wider drop-shadow-xs" dir="rtl">
             السيدة
+          </p>
+
+          <div className="w-16 h-[2px] bg-gold my-6 shadow-xs" />
+
+          <p className="font-serif italic text-2xl text-cream/95 tracking-wide">
+            Your Modest Identity
+          </p>
+
+          <p className="text-cream/80 text-sm xl:text-base leading-relaxed mt-4 font-sans font-light">
+            Crafted for the modern woman who embraces quiet luxury, faith, and unmatched dignity. Premium Saudi Crepe, Korean Nida, and artisanal modest wear.
           </p>
         </div>
 
-        {/* Brand content */}
-        <div className="relative z-10 flex flex-col items-center justify-center w-full p-12 text-center">
-          <Link href="/" className="group inline-block">
-            <p className="font-italiana text-5xl text-taupe tracking-[0.15em] group-hover:text-gold transition-colors duration-300">
-              ALSayyedah
-            </p>
-          </Link>
-          <p className="font-serif italic text-xl text-taupe/60 mt-3">
-            Your Modest Identity
-          </p>
-          <div className="w-16 h-[2px] bg-gold my-8" />
-          <p className="text-taupe/70 max-w-sm leading-relaxed font-sans text-sm sm:text-base">
-            Premium modest fashion crafted with love. Sign in to track orders, save addresses, and enjoy exclusive offers.
-          </p>
-
-          {/* Trust badges */}
-          <div className="mt-12 space-y-3.5 text-sm text-taupe/70 text-left font-sans">
-            <p className="flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-gold flex-shrink-0" />
+        {/* Bottom: Modern Trust Badge UI Pills */}
+        <div className="relative z-10 space-y-3 font-sans">
+          <div className="flex flex-col items-start gap-2.5">
+            <div className="inline-flex items-center gap-2.5 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full text-sm text-cream border border-white/15 shadow-xs hover:bg-white/15 transition-colors">
+              <Check className="w-4 h-4 text-gold shrink-0" />
               <span>Secure Google Sign-In</span>
-            </p>
-            <p className="flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-gold flex-shrink-0" />
+            </div>
+
+            <div className="inline-flex items-center gap-2.5 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full text-sm text-cream border border-white/15 shadow-xs hover:bg-white/15 transition-colors">
+              <Check className="w-4 h-4 text-gold shrink-0" />
               <span>Track all your orders</span>
-            </p>
-            <p className="flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-gold flex-shrink-0" />
+            </div>
+
+            <div className="inline-flex items-center gap-2.5 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full text-sm text-cream border border-white/15 shadow-xs hover:bg-white/15 transition-colors">
+              <Check className="w-4 h-4 text-gold shrink-0" />
               <span>Save addresses for faster checkout</span>
-            </p>
+            </div>
           </div>
         </div>
       </motion.div>
 
-      {/* RIGHT COLUMN — Login Form */}
+      {/* 2. RIGHT COLUMN — The Form Side (50% on desktop, full on mobile) */}
       <motion.div
-        initial={{ opacity: 0, x: 30 }}
+        initial={{ opacity: 0, x: 20 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
-        className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-10"
+        className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 xl:p-16 bg-cream"
       >
         <div className="w-full max-w-md">
-          {/* Mobile-only logo */}
+          {/* Mobile-only brand header */}
           <div className="lg:hidden text-center mb-8">
             <Link href="/" className="inline-block group">
-              <p className="font-italiana text-3xl text-taupe tracking-[0.12em] group-hover:text-gold transition-colors">
+              <p className="font-italiana text-4xl text-taupe tracking-[0.12em] group-hover:text-gold transition-colors">
                 ALSayyedah
               </p>
-              <p className="font-amiri text-base text-gold/70 mt-1" dir="rtl">
+              <p className="font-amiri text-lg text-gold mt-1" dir="rtl">
                 السيدة
+              </p>
+              <p className="font-serif italic text-sm text-taupe/60 mt-1">
+                Your Modest Identity
               </p>
             </Link>
           </div>
 
           {/* Heading */}
           <div className="text-center lg:text-left mb-8">
-            <p className="text-xs tracking-[0.3em] text-gold uppercase mb-3 font-semibold font-sans">
+            <p className="text-xs tracking-widest text-gold uppercase font-semibold font-sans mb-2">
               WELCOME BACK
             </p>
-            <h1 className="font-serif text-3xl sm:text-4xl text-taupe tracking-tight">
+            <h1 className="font-serif text-3xl sm:text-4xl text-taupe tracking-tight font-normal">
               Login to your account
             </h1>
             <p className="text-taupe/60 mt-2 text-sm font-sans">
@@ -146,29 +171,29 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Login card */}
+          {/* Login Card with subtle gold top border */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
-            className="bg-cream rounded-xl shadow-lg border border-sand p-6 md:p-8"
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
+            className="bg-white rounded-xl shadow-lg border border-sand border-t-4 border-t-gold p-6 sm:p-8"
           >
             {error && (
-              <div className="mb-5 text-xs text-red-600 bg-red-50 border border-red-200 p-3 rounded-md text-center font-sans">
+              <div className="mb-5 text-xs text-red-600 bg-red-50 border border-red-200 p-3 rounded-lg text-center font-sans">
                 {error}
               </div>
             )}
 
-            {/* Google Sign In — premium button */}
+            {/* Google Sign In — large py-4 button with hover styling */}
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-3 border-2 border-sand hover:border-gold bg-cream hover:bg-beige py-3.5 sm:py-4 rounded-lg transition-all duration-300 group cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-xs hover:shadow-sm"
+              className="w-full flex items-center justify-center gap-3 border-2 border-sand hover:border-gold bg-cream hover:bg-beige py-4 rounded-lg transition-all duration-300 group cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-xs hover:shadow-md"
             >
-              <FcGoogle className="w-5 h-5 flex-shrink-0" />
-              <span className="text-taupe font-medium text-sm sm:text-base font-sans">
-                {loading ? "Signing in..." : "Continue with Google"}
+              <FcGoogle className="w-5 h-5 shrink-0" />
+              <span className="text-taupe font-medium text-sm sm:text-base font-sans group-hover:text-taupe">
+                {loading ? "Signing in securely..." : "Continue with Google"}
               </span>
             </button>
 
@@ -181,43 +206,49 @@ export default function LoginPage() {
               <div className="flex-1 h-px bg-sand" />
             </div>
 
-            {/* Phone OTP — coming soon */}
+            {/* Phone Login Button — disabled with 50% opacity */}
             <button
               type="button"
               disabled
-              className="w-full flex items-center justify-center gap-3 border border-sand bg-beige/50 py-3.5 sm:py-4 rounded-lg cursor-not-allowed opacity-60"
+              className="w-full flex items-center justify-center gap-3 border border-sand bg-beige/50 py-3.5 sm:py-4 rounded-lg cursor-not-allowed opacity-50 transition-opacity"
             >
-              <Phone className="w-4 h-4 sm:w-5 sm:h-5 text-taupe/40 flex-shrink-0" />
-              <span className="text-taupe/50 font-medium text-xs sm:text-sm font-sans">
+              <Phone className="w-4 h-4 sm:w-5 sm:h-5 text-taupe/50 shrink-0" />
+              <span className="text-taupe font-medium text-xs sm:text-sm font-sans">
                 Phone Login — Coming Soon
               </span>
             </button>
 
-            {/* Small note */}
-            <p className="text-xs text-taupe/50 text-center mt-4 font-sans">
+            {/* Security Note */}
+            <p className="text-xs text-taupe/50 text-center mt-5 font-sans">
               We&apos;ll never share your details. 100% secure.
             </p>
           </motion.div>
 
-          {/* Continue as guest */}
+          {/* Continue shopping as guest */}
           <div className="text-center mt-8">
             <Link
               href="/shop"
-              className="text-sm text-taupe hover:text-gold transition inline-flex items-center gap-2 group font-medium font-sans"
+              className="text-sm text-taupe hover:text-gold transition inline-flex items-center gap-1.5 group font-medium font-sans"
             >
               <span>Continue shopping as guest</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </div>
 
           {/* Footer note */}
           <p className="text-xs text-taupe/40 text-center mt-10 sm:mt-12 font-sans">
             By continuing, you agree to our{" "}
-            <Link href="/terms" className="text-taupe/60 underline hover:text-taupe transition-colors">
+            <Link
+              href="/terms"
+              className="text-taupe/60 underline hover:text-taupe transition-colors"
+            >
               Terms
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" className="text-taupe/60 underline hover:text-taupe transition-colors">
+            <Link
+              href="/privacy"
+              className="text-taupe/60 underline hover:text-taupe transition-colors"
+            >
               Privacy Policy
             </Link>
           </p>
