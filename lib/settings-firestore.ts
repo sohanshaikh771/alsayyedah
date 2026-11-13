@@ -31,7 +31,15 @@ export async function getStoreSettings(): Promise<StoreSettings> {
   try {
     const snap = await getDoc(doc(db, "settings", "store"));
     if (!snap.exists()) return defaultSettings;
-    return { ...defaultSettings, ...snap.data() } as StoreSettings;
+    const raw = snap.data();
+    return {
+      ...defaultSettings,
+      ...raw,
+      freeShippingAbove:
+        typeof raw.freeShippingAbove === "number" && raw.freeShippingAbove > 0
+          ? raw.freeShippingAbove
+          : defaultSettings.freeShippingAbove,
+    } as StoreSettings;
   } catch (err) {
     console.error("Failed to fetch settings:", err);
     return defaultSettings;
@@ -43,9 +51,19 @@ export function listenStoreSettings(callback: (settings: StoreSettings) => void)
     return onSnapshot(
       doc(db, "settings", "store"),
       (snap) => {
-        const data = snap.exists()
-          ? { ...defaultSettings, ...snap.data() }
-          : defaultSettings;
+        if (!snap.exists()) {
+          callback(defaultSettings);
+          return;
+        }
+        const raw = snap.data();
+        const data = {
+          ...defaultSettings,
+          ...raw,
+          freeShippingAbove:
+            typeof raw.freeShippingAbove === "number" && raw.freeShippingAbove > 0
+              ? raw.freeShippingAbove
+              : defaultSettings.freeShippingAbove,
+        };
         callback(data as StoreSettings);
       },
       (err) => {

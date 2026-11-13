@@ -22,7 +22,7 @@ export default function CategoryGrid() {
 
   if (loading) {
     return (
-      <section className="bg-cream py-10 sm:py-16">
+      <section className="bg-cream py-10 sm:py-16 w-full max-w-full overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-8 sm:mb-12">
             <div className="h-3 w-32 bg-sand rounded shimmer mx-auto" />
@@ -45,7 +45,7 @@ export default function CategoryGrid() {
   if (categories.length === 0) return null;
 
   return (
-    <section className="bg-cream py-10 sm:py-16">
+    <section className="bg-cream py-10 sm:py-16 w-full max-w-full overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-8 sm:mb-12">
           <p className="text-xs tracking-[0.3em] text-gold uppercase font-semibold">

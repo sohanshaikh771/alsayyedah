@@ -13,7 +13,7 @@ export default function Footer() {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
       transition={{ duration: 0.6 }}
-      className="bg-taupe text-cream border-t border-gold/20 mt-auto"
+      className="bg-taupe text-cream border-t border-gold/20 mt-auto w-full max-w-full overflow-hidden"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
         {/* Main Grid: 2 columns on mobile (Brand spans 2), 4 columns on desktop */}

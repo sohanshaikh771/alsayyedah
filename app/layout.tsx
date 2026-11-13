@@ -104,16 +104,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable}`}>
+    <html lang="en" className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} overflow-x-hidden max-w-full`}>
       <body
-        className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} bg-cream text-taupe font-sans antialiased min-h-screen flex flex-col`}
+        className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} bg-cream text-taupe font-sans antialiased min-h-screen flex flex-col overflow-x-hidden w-full max-w-full relative`}
       >
         <AuthProvider>
-          <ScrollProgress />
-          <BannerStrip />
-          <PageTransition>{children}</PageTransition>
-          <BackToTop />
-          <WhatsAppButton />
+          <div className="w-full max-w-full overflow-x-hidden flex-1 flex flex-col">
+            <ScrollProgress />
+            <BannerStrip />
+            <PageTransition>{children}</PageTransition>
+            <BackToTop />
+            <WhatsAppButton />
+          </div>
           <Toaster 
             position="top-center"
             toastOptions={{

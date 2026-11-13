@@ -57,7 +57,7 @@ export default function FeaturedProductsClient({
   }, [initialProducts]);
 
   return (
-    <section className="relative overflow-hidden isolate bg-gradient-to-b from-cream to-beige py-16 md:py-24 border-t border-sand/40">
+    <section className="relative overflow-hidden isolate bg-gradient-to-b from-cream to-beige py-16 md:py-24 border-t border-sand/40 w-full max-w-full">
       {/* Decorative background glow elements */}
       <div
         className="absolute top-1/4 right-0 w-96 h-96 bg-gold/5 rounded-full blur-3xl -z-10 pointer-events-none"

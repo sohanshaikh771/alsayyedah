@@ -415,7 +415,7 @@ Please let me know how to proceed with payment and shipping.`;
           <div className="flex items-center gap-2.5">
             <Truck className="w-4 h-4 text-gold flex-shrink-0" />
             <span>
-              Free shipping on all orders across India above ₹{settings.freeShippingAbove.toLocaleString("en-IN")}
+              Free shipping on all orders across India above ₹{(settings?.freeShippingAbove || 1999).toLocaleString("en-IN")}
             </span>
           </div>
           <div className="flex items-center gap-2.5">

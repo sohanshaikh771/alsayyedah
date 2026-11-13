@@ -95,13 +95,13 @@ export default function BannerStrip() {
     <div
       role="region"
       aria-label="Announcement"
-      className="relative z-50 w-full text-xs sm:text-sm font-medium transition-colors duration-300 shadow-2xs"
+      className="relative z-50 w-full max-w-full overflow-hidden text-xs sm:text-sm font-medium transition-colors duration-300 shadow-2xs"
       style={{
         backgroundColor: currentBanner.bgColor || "#C9A96E",
         color: currentBanner.textColor || "#FFFFFF",
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-2 flex items-center justify-between min-h-[38px] relative">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-2 flex items-center justify-between min-h-[38px] relative w-full overflow-hidden">
         {/* Left spacer or multiple banner arrow controls */}
         <div className="hidden sm:flex items-center space-x-1 w-16">
           {activeTopBanners.length > 1 && (

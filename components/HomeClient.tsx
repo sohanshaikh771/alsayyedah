@@ -41,15 +41,20 @@ export default function HomeClient({
     ? settings.whatsappNumber.replace(/[^0-9]/g, "")
     : BRAND.whatsapp;
   const whatsappLink = `https://wa.me/${waNumber}`;
+  const freeShippingThreshold =
+    settings?.freeShippingAbove && settings.freeShippingAbove > 0
+      ? settings.freeShippingAbove
+      : 1999;
+
   return (
-    <div className="min-h-screen flex flex-col bg-cream text-taupe">
+    <div className="min-h-screen flex flex-col bg-cream text-taupe w-full max-w-full overflow-x-hidden">
       <Navbar />
 
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-hidden">
         {/* 1. HERO SECTION */}
-        <section className="relative border-b border-sand/40">
+        <section className="relative border-b border-sand/40 w-full max-w-full overflow-hidden">
           {/* ============ MOBILE + TABLET (< lg) ============ */}
-          <div className="lg:hidden relative min-h-[85vh] flex items-center overflow-hidden">
+          <div className="lg:hidden relative min-h-[85vh] flex items-center overflow-hidden w-full max-w-full">
             {/* BACKGROUND IMAGE & CINEMATIC OVERLAY */}
             {content.heroImages && content.heroImages.length > 0 ? (
               <div className="absolute inset-0 z-0">
@@ -152,7 +157,7 @@ export default function HomeClient({
                 >
                   <span className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-gold flex-shrink-0" />
-                    Free Shipping above ₹{settings.freeShippingAbove.toLocaleString("en-IN")}
+                    Free Shipping above ₹{freeShippingThreshold.toLocaleString("en-IN")}
                   </span>
                   <span className="text-gold/70">•</span>
                   <span className="flex items-center gap-1.5">
@@ -176,7 +181,7 @@ export default function HomeClient({
           </div>
 
           {/* ============ DESKTOP (lg and above) ============ */}
-          <div className="hidden lg:block bg-gradient-to-br from-cream via-beige to-sand">
+          <div className="hidden lg:block bg-gradient-to-br from-cream via-beige to-sand w-full max-w-full overflow-hidden">
             <div className="max-w-7xl mx-auto px-6 py-24">
               <div className="grid grid-cols-2 gap-16 items-center">
                 {/* LEFT: Text content */}
@@ -218,7 +223,7 @@ export default function HomeClient({
                   <div className="mt-8 flex flex-wrap gap-4 text-taupe/60 text-sm">
                     <span className="flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 text-gold" />
-                      Free Shipping above ₹{settings.freeShippingAbove.toLocaleString("en-IN")}
+                      Free Shipping above ₹{freeShippingThreshold.toLocaleString("en-IN")}
                     </span>
                     <span className="text-taupe/30">•</span>
                     <span className="flex items-center gap-1.5">
@@ -264,7 +269,7 @@ export default function HomeClient({
 
 
         {/* 4. BRAND STORY SECTION */}
-        <section className="w-full bg-cream border-y border-sand/40 py-10 sm:py-16 lg:py-20 overflow-hidden">
+        <section className="w-full max-w-full bg-cream border-y border-sand/40 py-10 sm:py-16 lg:py-20 overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
               {/* LEFT COLUMN (visual) */}
