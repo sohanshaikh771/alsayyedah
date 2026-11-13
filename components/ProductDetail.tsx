@@ -3,10 +3,24 @@
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, Minus, Plus, Truck, Banknote, ShieldCheck } from "lucide-react";
+import {
+  MessageCircle,
+  Minus,
+  Plus,
+  Truck,
+  Banknote,
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import toast from "react-hot-toast";
+import { Swiper, SwiperSlide } from "swiper/react";
+import type { Swiper as SwiperType } from "swiper";
+import { Navigation, Pagination } from "swiper/modules";
+import "swiper/css";
+import "swiper/css/navigation";
+import "swiper/css/pagination";
 import { Product } from "@/lib/products-firestore";
 import { BRAND } from "@/lib/constants";
 import { useCart } from "@/lib/cart-store";
@@ -26,17 +40,33 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ product }: ProductDetailProps) {
-  const router = useRouter();
   const { addItem } = useCart();
 
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [swiperInstance, setSwiperInstance] = useState<SwiperType | null>(null);
   const [imageErrorMap, setImageErrorMap] = useState<Record<number, boolean>>({});
   const [selectedSize, setSelectedSize] = useState(product.sizes[0] || "");
   const [selectedColor, setSelectedColor] = useState(product.colors[0] || "");
   const [quantity, setQuantity] = useState(1);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [showStickyBar, setShowStickyBar] = useState(false);
+
+  const galleryImages =
+    product.images && product.images.length > 0
+      ? product.images
+      : [`/products/${product.slug}-1.jpg`];
+
+  const handleThumbnailClick = (idx: number) => {
+    setSelectedImageIndex(idx);
+    if (swiperInstance) {
+      if (galleryImages.length > 1) {
+        swiperInstance.slideToLoop(idx);
+      } else {
+        swiperInstance.slideTo(idx);
+      }
+    }
+  };
 
   const mainCtaRef = useRef<HTMLDivElement>(null);
 
@@ -127,74 +157,118 @@ Please let me know how to proceed with payment and shipping.`;
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 items-start">
       {/* LEFT COLUMN: Image Gallery */}
       <div className="space-y-4">
-        {/* Main Image */}
-        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-sand/40 border border-sand/60">
-          {!imageErrorMap[selectedImageIndex] ? (
-            <Image
-              src={product.images[selectedImageIndex] || `/products/${product.slug}-1.jpg`}
-              alt={`${product.name} - View ${selectedImageIndex + 1}`}
-              fill
-              priority
-              sizes="(max-width: 768px) 100vw, 50vw"
-              className="object-cover transition-opacity duration-300"
-              onError={() => handleImageError(selectedImageIndex)}
-            />
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-beige p-6 text-center">
-              <svg
-                viewBox="0 0 64 64"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-20 w-20 text-taupe/35 mb-3"
-                aria-hidden="true"
-              >
-                <path
-                  d="M32 8C21 8 16 17 16 27C16 38 20 46 24 56H40C44 46 48 38 48 27C48 17 43 8 32 8Z"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M25 24C25 27.5 28 30 32 30C36 30 39 27.5 39 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M20 38C26 42 38 42 44 38"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="font-serif text-base tracking-wide text-taupe/70 italic capitalize">
-                {product.category}
-              </span>
-              <span className="text-xs text-taupe/50 mt-1">{product.fabric}</span>
-            </div>
-          )}
+        {/* Main Image Carousel (Swiper) */}
+        <div className="w-full relative group">
+          <Swiper
+            modules={[Navigation, Pagination]}
+            spaceBetween={0}
+            slidesPerView={1}
+            navigation={{
+              nextEl: ".swiper-button-next-custom",
+              prevEl: ".swiper-button-prev-custom",
+            }}
+            pagination={
+              galleryImages.length > 1
+                ? { clickable: true, dynamicBullets: true }
+                : false
+            }
+            loop={galleryImages.length > 1}
+            onSwiper={setSwiperInstance}
+            onSlideChange={(s) => setSelectedImageIndex(s.realIndex)}
+            className="w-full aspect-[3/4] rounded-xl overflow-hidden bg-sand border border-sand/60"
+          >
+            {galleryImages.map((img, index) => (
+              <SwiperSlide key={index}>
+                <div className="relative w-full h-full">
+                  {!imageErrorMap[index] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={img}
+                      alt={`${product.name} - ${index + 1}`}
+                      className="w-full h-full object-cover select-none"
+                      onError={() => handleImageError(index)}
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center bg-beige p-6 text-center">
+                      <svg
+                        viewBox="0 0 64 64"
+                        fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-20 w-20 text-taupe/35 mb-3"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M32 8C21 8 16 17 16 27C16 38 20 46 24 56H40C44 46 48 38 48 27C48 17 43 8 32 8Z"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M25 24C25 27.5 28 30 32 30C36 30 39 27.5 39 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M20 38C26 42 38 42 44 38"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span className="font-serif text-base tracking-wide text-taupe/70 italic capitalize">
+                        {product.category}
+                      </span>
+                      <span className="text-xs text-taupe/50 mt-1">{product.fabric}</span>
+                    </div>
+                  )}
+                </div>
+              </SwiperSlide>
+            ))}
+          </Swiper>
 
+          {/* Discount Badge */}
           {hasDiscount && (
-            <div className="absolute top-3 right-3">
+            <div className="absolute top-3 right-3 z-10 pointer-events-none">
               <span className="rounded bg-white/90 px-2.5 py-1 text-xs font-semibold text-emerald-700 shadow-sm backdrop-blur-sm">
                 {discountPercent}% OFF
               </span>
             </div>
           )}
+
+          {/* Custom Navigation Arrows (Hidden on mobile, visible on hover on desktop) */}
+          {galleryImages.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous image"
+                className="swiper-button-prev-custom hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-cream/80 backdrop-blur-md rounded-full items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-0"
+              >
+                <ChevronLeft className="w-6 h-6 text-taupe" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next image"
+                className="swiper-button-next-custom hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-cream/80 backdrop-blur-md rounded-full items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-0"
+              >
+                <ChevronRight className="w-6 h-6 text-taupe" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Thumbnails Row */}
-        {product.images.length > 1 && (
+        {galleryImages.length > 1 && (
           <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none snap-x touch-pan-x">
-            {product.images.map((imgSrc, idx) => {
+            {galleryImages.map((imgSrc, idx) => {
               const isActive = selectedImageIndex === idx;
               return (
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setSelectedImageIndex(idx)}
-                  className={`relative w-16 h-20 flex-shrink-0 rounded-md overflow-hidden border-2 bg-sand/30 transition-all snap-start ${
+                  onClick={() => handleThumbnailClick(idx)}
+                  className={`relative w-16 h-20 flex-shrink-0 rounded-md overflow-hidden border-2 bg-sand/30 transition-all snap-start cursor-pointer ${
                     isActive
                       ? "border-gold shadow-sm scale-105"
                       : "border-transparent hover:border-sand"

@@ -68,3 +68,32 @@ body {
   content: "";
 }
 
+/* Swiper Carousel Pagination & Controls Styling */
+.swiper-pagination {
+  bottom: 12px !important;
+  z-index: 20 !important;
+}
+
+.swiper-pagination-bullet {
+  background: #FAF7F2 !important;
+  opacity: 0.65 !important;
+  width: 7px !important;
+  height: 7px !important;
+  margin: 0 4px !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+.swiper-pagination-bullet-active {
+  background: #C9A96E !important;
+  opacity: 1 !important;
+  width: 20px !important;
+  border-radius: 9999px !important;
+}
+
+.swiper-button-prev-custom:disabled,
+.swiper-button-next-custom:disabled {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
