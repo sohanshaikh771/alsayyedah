@@ -5,7 +5,15 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin/", "/account/", "/checkout/", "/cart/", "/login/"],
+      disallow: [
+        "/admin/",
+        "/account/",
+        "/checkout/",
+        "/cart/",
+        "/login/",
+        "/wishlist/",
+        "/order-success/",
+      ],
     },
     sitemap: "https://alsayyedah.us.ci/sitemap.xml",
   };

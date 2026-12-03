@@ -1,12 +1,31 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ShoppingBag, ArrowRight } from "lucide-react";
+import { CheckCircle2, ShoppingBag, ArrowRight, MessageCircle, PackageSearch } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import {
+  defaultSettings,
+  listenStoreSettings,
+  StoreSettings,
+} from "@/lib/settings-firestore";
 
 export default function OrderSuccessPage() {
+  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
+
+  useEffect(() => {
+    const unsub = listenStoreSettings((data) => {
+      setSettings(data);
+    });
+    return () => unsub();
+  }, []);
+
+  const waNumber = (settings.whatsappNumber || "919925837795").replace(/[^0-9]/g, "");
+  const waSupportUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(
+    `Hi ${settings.storeName || "ALSayyedah"}! I just placed an order on your website and would like to confirm it.`
+  )}`;
+
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
       <Navbar />
@@ -30,7 +49,7 @@ export default function OrderSuccessPage() {
         </p>
 
         {/* Subtext info */}
-        <div className="space-y-2 max-w-md mx-auto mb-10 text-taupe/80 text-base leading-relaxed">
+        <div className="space-y-2 max-w-md mx-auto mb-8 text-taupe/80 text-base leading-relaxed">
           <p className="font-medium text-taupe">
             Please send the WhatsApp message to confirm your order.
           </p>
@@ -39,11 +58,11 @@ export default function OrderSuccessPage() {
           </p>
         </div>
 
-        {/* Buttons: "Continue Shopping" → /shop, "View My Orders" → /account */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full max-w-sm">
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full max-w-md mb-6">
           <Link
             href="/shop"
-            className="w-full inline-flex items-center justify-center gap-2 bg-taupe text-cream px-6 py-3.5 rounded-md text-sm font-medium hover:bg-gold transition shadow-xs cursor-pointer text-center"
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-taupe text-cream px-6 py-3.5 rounded-md text-sm font-medium hover:bg-gold transition shadow-xs cursor-pointer text-center"
           >
             <ShoppingBag className="w-4 h-4" />
             <span>Continue Shopping</span>
@@ -51,11 +70,31 @@ export default function OrderSuccessPage() {
 
           <Link
             href="/account"
-            className="w-full inline-flex items-center justify-center gap-2 border border-taupe text-taupe px-6 py-3.5 rounded-md text-sm font-medium hover:bg-taupe hover:text-cream transition cursor-pointer text-center"
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 border border-taupe text-taupe px-6 py-3.5 rounded-md text-sm font-medium hover:bg-taupe hover:text-cream transition cursor-pointer text-center"
           >
             <span>View My Orders</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
+        </div>
+
+        {/* Track Order & WhatsApp Fallback Links */}
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-taupe/70 pt-2">
+          <Link
+            href="/track"
+            className="inline-flex items-center gap-1.5 hover:text-gold transition font-medium underline underline-offset-4"
+          >
+            <PackageSearch className="w-3.5 h-3.5" />
+            <span>Track an Order</span>
+          </Link>
+          <a
+            href={waSupportUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 hover:text-gold transition font-medium underline underline-offset-4"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Reopen WhatsApp Confirmation</span>
+          </a>
         </div>
       </main>
 

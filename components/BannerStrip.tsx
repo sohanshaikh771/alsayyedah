@@ -101,27 +101,29 @@ export default function BannerStrip() {
         color: currentBanner.textColor || "#FFFFFF",
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-2 flex items-center justify-between min-h-[38px] relative w-full overflow-hidden">
-        {/* Left spacer or multiple banner arrow controls */}
-        <div className="hidden sm:flex items-center space-x-1 w-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-2 flex items-center justify-between min-h-[38px] relative w-full overflow-hidden">
+        {/* Balanced Left Controls / Spacer */}
+        <div className="flex items-center space-x-1 w-10 sm:w-16 shrink-0">
           {activeTopBanners.length > 1 && (
             <>
               <button
+                type="button"
                 onClick={() =>
                   setCurrentIndex(
                     (prev) => (prev - 1 + activeTopBanners.length) % activeTopBanners.length
                   )
                 }
-                className="p-1 rounded opacity-70 hover:opacity-100 transition-opacity"
+                className="p-1 rounded opacity-75 hover:opacity-100 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-current cursor-pointer"
                 aria-label="Previous announcement"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 onClick={() =>
                   setCurrentIndex((prev) => (prev + 1) % activeTopBanners.length)
                 }
-                className="p-1 rounded opacity-70 hover:opacity-100 transition-opacity"
+                className="p-1 rounded opacity-75 hover:opacity-100 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-current cursor-pointer"
                 aria-label="Next announcement"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -153,10 +155,11 @@ export default function BannerStrip() {
         </div>
 
         {/* Right: Close button */}
-        <div className="flex items-center justify-end w-16">
+        <div className="flex items-center justify-end w-10 sm:w-16 shrink-0">
           <button
+            type="button"
             onClick={() => handleDismiss(currentBanner.id)}
-            className="p-1 rounded-md opacity-75 hover:opacity-100 transition-opacity focus:outline-none"
+            className="p-1 rounded-md opacity-75 hover:opacity-100 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-current cursor-pointer"
             aria-label="Close banner announcement"
             title="Dismiss"
           >

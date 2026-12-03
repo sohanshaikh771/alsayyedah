@@ -4,21 +4,30 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ShoppingBag } from "lucide-react";
-import { getActiveCategories } from "@/lib/categories-firestore";
+import { getActiveCategories, Category } from "@/lib/categories-firestore";
 
-export default function CategoryGrid() {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [categories, setCategories] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+interface CategoryGridProps {
+  initialCategories?: Category[];
+  title?: string;
+}
+
+export default function CategoryGrid({
+  initialCategories,
+  title = "Shop by Category",
+}: CategoryGridProps) {
+  const hasInitial = Boolean(initialCategories && initialCategories.length > 0);
+  const [categories, setCategories] = useState<Category[]>(initialCategories || []);
+  const [loading, setLoading] = useState(!hasInitial);
 
   useEffect(() => {
+    if (hasInitial) return;
     getActiveCategories()
       .then((data) => {
         setCategories(data);
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, []);
+  }, [hasInitial]);
 
   if (loading) {
     return (
@@ -52,7 +61,7 @@ export default function CategoryGrid() {
             CATEGORIES
           </p>
           <h2 className="font-serif text-3xl sm:text-4xl text-taupe mt-2">
-            Shop by Category
+            {title || "Shop by Category"}
           </h2>
           <p className="text-taupe/60 text-sm sm:text-base mt-2 max-w-lg mx-auto">
             Handcrafted modest wear for every occasion
@@ -80,6 +89,9 @@ export default function CategoryGrid() {
                   <img
                     src={cat.image}
                     alt={cat.name}
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
                     className="w-full h-full object-cover 
                       group-hover:scale-105 transition duration-700"
                   />
@@ -93,13 +105,13 @@ export default function CategoryGrid() {
                 <div className="absolute inset-0 bg-gradient-to-t 
                   from-black/70 via-black/20 to-transparent" />
 
-                <div className="absolute bottom-0 left-0 right-0 p-5">
-                  <h3 className="font-serif text-2xl text-cream 
+                <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5">
+                  <h3 className="font-serif text-xl sm:text-2xl text-cream 
                     font-semibold drop-shadow-lg">
                     {cat.name}
                   </h3>
-                  <p className="text-cream/90 text-xs mt-1 opacity-0 
-                    group-hover:opacity-100 transition-opacity 
+                  <p className="text-cream/90 text-xs mt-1 opacity-90 sm:opacity-0 
+                    sm:group-hover:opacity-100 transition-opacity 
                     duration-300">
                     Explore Collection →
                   </p>

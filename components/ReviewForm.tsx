@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { Star, Lock } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { createReview } from "@/lib/reviews-firestore";
 
@@ -17,7 +17,7 @@ export default function ReviewForm({
   productSlug,
   productName,
 }: ReviewFormProps) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading } = useAuth();
 
   const [rating, setRating] = useState<number>(0);
   const [hoverRating, setHoverRating] = useState<number>(0);
@@ -47,7 +47,7 @@ export default function ReviewForm({
         productId,
         productSlug,
         userId: user.uid,
-        userName: user.displayName || user.email?.split("@")[0] || "Anonymous",
+        userName: user.displayName || "Anonymous",
         userPhoto: user.photoURL || undefined,
         rating,
         title: title.trim() || undefined,
@@ -66,24 +66,35 @@ export default function ReviewForm({
     }
   };
 
+  // Loading state
+  if (loading) {
+    return (
+      <div className="bg-beige border border-sand rounded-xl p-8 text-center flex flex-col items-center justify-center animate-pulse">
+        <div className="w-12 h-12 bg-sand/70 rounded-full mb-4" />
+        <div className="h-6 w-48 bg-sand/70 rounded mb-2" />
+        <div className="h-4 w-64 bg-sand/50 rounded mb-6" />
+        <div className="h-10 w-36 bg-sand/70 rounded-md" />
+      </div>
+    );
+  }
+
   // Not logged in prompt
   if (!user) {
     return (
-      <div className="bg-beige rounded-md p-6 text-center border border-sand/60">
-        <h3 className="font-serif text-lg text-taupe">
-          Want to write a review?
-        </h3>
-        <p className="text-sm text-taupe/70 mt-1 font-sans">
-          Please login to share your experience with {productName}
-        </p>
-        <div className="mt-4">
-          <Link
-            href="/login"
-            className="inline-block bg-taupe text-cream px-4 py-2 rounded-md text-sm font-medium hover:bg-gold transition-colors shadow-2xs"
-          >
-            Login to Review
-          </Link>
+      <div className="bg-beige border border-sand rounded-xl p-8 text-center flex flex-col items-center justify-center">
+        <div className="w-12 h-12 bg-sand rounded-full flex items-center justify-center mb-4">
+          <Lock className="w-6 h-6 text-taupe" />
         </div>
+        <h3 className="font-serif text-xl text-taupe mb-2">Login to Write a Review</h3>
+        <p className="text-sm text-taupe/70 mb-6 max-w-sm">
+          We&apos;d love to hear your thoughts on {productName ? productName : "this product"}! Please sign in to share your experience.
+        </p>
+        <Link
+          href="/login"
+          className="bg-taupe text-cream px-6 py-2.5 rounded-md hover:bg-gold transition-colors font-medium text-sm shadow-2xs"
+        >
+          Sign In to Review
+        </Link>
       </div>
     );
   }
@@ -129,11 +140,10 @@ export default function ReviewForm({
                     aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
                   >
                     <Star
-                      className={`w-7 h-7 transition-colors ${
-                        active
+                      className={`w-7 h-7 transition-colors ${active
                           ? "text-gold fill-gold"
                           : "text-sand stroke-taupe/40"
-                      }`}
+                        }`}
                     />
                   </button>
                 );

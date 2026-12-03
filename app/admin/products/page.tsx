@@ -12,12 +12,14 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { useAuth, db } from "@/lib/firebase";
-import { Plus, Pencil, Trash2, Star, Package } from "lucide-react";
+import { Plus, Pencil, Trash2, Star, Package, Search, ExternalLink } from "lucide-react";
 import toast from "react-hot-toast";
+import ConfirmModal from "@/components/ConfirmModal";
 
 interface ProductItem {
   id: string;
   name: string;
+  slug?: string;
   category?: string;
   price?: number;
   mrp?: number;
@@ -28,16 +30,23 @@ interface ProductItem {
   createdAt?: unknown;
 }
 
+type ProductFilter = "all" | "featured" | "low-stock" | "out-of-stock";
+
 export default function AdminProductsPage() {
   useAuth();
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [activeFilter, setActiveFilter] = useState<ProductFilter>("all");
+  const [productToDelete, setProductToDelete] = useState<ProductItem | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
     // Listen to "products" collection in real-time
     const productsRef = collection(db, "products");
     const q = query(productsRef, orderBy("createdAt", "desc"));
+    let fallbackUnsub: (() => void) | null = null;
 
     const unsubscribe = onSnapshot(
       q,
@@ -71,39 +80,47 @@ export default function AdminProductsPage() {
       },
       (error) => {
         console.error("Error fetching products:", error);
-        // Fallback without orderBy in case index or field missing on initial setup
-        const fallbackSub = onSnapshot(productsRef, (fallbackSnapshot) => {
-          const items: ProductItem[] = fallbackSnapshot.docs.map((docSnap) => ({
-            id: docSnap.id,
-            ...(docSnap.data() as Omit<ProductItem, "id">),
-          }));
-          const sorted = items.sort((a, b) => {
-            if (a.featured && !b.featured) return -1;
-            if (!a.featured && b.featured) return 1;
-            return 0;
-          });
-          setProducts(sorted);
-          setLoading(false);
-        });
-        return () => fallbackSub();
+        fallbackUnsub = onSnapshot(
+          productsRef,
+          (fallbackSnapshot) => {
+            const items: ProductItem[] = fallbackSnapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              ...(docSnap.data() as Omit<ProductItem, "id">),
+            }));
+            const sorted = items.sort((a, b) => {
+              if (a.featured && !b.featured) return -1;
+              if (!a.featured && b.featured) return 1;
+              return 0;
+            });
+            setProducts(sorted);
+            setLoading(false);
+          },
+          (fallbackError) => {
+            console.error("Products fallback listener failed:", fallbackError);
+            setLoading(false);
+          }
+        );
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (fallbackUnsub) fallbackUnsub();
+    };
   }, []);
 
-  const handleDelete = async (id: string, name: string) => {
-    const isConfirmed = window.confirm(
-      `Delete this product?${name ? ` ("${name}")` : ""}`
-    );
-    if (!isConfirmed) return;
-
+  const handleConfirmDelete = async () => {
+    if (!productToDelete) return;
     try {
-      await deleteDoc(doc(db, "products", id));
+      setDeleting(true);
+      await deleteDoc(doc(db, "products", productToDelete.id));
+      setProductToDelete(null);
       toast.success("Product deleted", { id: "admin-product" });
     } catch (err) {
       console.error("Failed to delete product:", err);
       toast.error("Failed to delete product. Please try again.", { id: "admin-product" });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -121,6 +138,28 @@ export default function AdminProductsPage() {
       setUpdatingId(null);
     }
   };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredProducts = products.filter((p) => {
+    const stock = typeof p.stock === "number" ? p.stock : 0;
+    if (activeFilter === "featured" && !p.featured) return false;
+    if (activeFilter === "low-stock" && !(stock > 0 && stock < 5)) return false;
+    if (activeFilter === "out-of-stock" && stock > 0) return false;
+
+    if (!normalizedQuery) return true;
+    return (
+      p.name.toLowerCase().includes(normalizedQuery) ||
+      (p.category || "").toLowerCase().includes(normalizedQuery)
+    );
+  });
+
+  const featuredCount = products.filter((p) => p.featured).length;
+  const lowStockCount = products.filter(
+    (p) => typeof p.stock === "number" && p.stock > 0 && p.stock < 5
+  ).length;
+  const outOfStockCount = products.filter(
+    (p) => typeof p.stock !== "number" || p.stock <= 0
+  ).length;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -143,6 +182,46 @@ export default function AdminProductsPage() {
           <span>Add New Product</span>
         </Link>
       </div>
+
+      {/* Search & Filter Toolbar */}
+      {!loading && products.length > 0 && (
+        <div className="bg-cream border border-sand rounded-lg p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-taupe/45 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search products by name or category..."
+              className="w-full bg-beige border border-sand rounded-md pl-9 pr-3 py-2 text-sm text-taupe focus:outline-none focus:border-gold transition-colors"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: `All (${products.length})` },
+                { id: "featured", label: `Featured (${featuredCount})` },
+                { id: "low-stock", label: `Low Stock (${lowStockCount})` },
+                { id: "out-of-stock", label: `Out of Stock (${outOfStockCount})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setActiveFilter(pill.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  activeFilter === pill.id
+                    ? "bg-taupe text-cream"
+                    : "border border-sand text-taupe hover:bg-beige"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Content Area */}
       {loading ? (
@@ -171,16 +250,34 @@ export default function AdminProductsPage() {
             <span>Add First Product</span>
           </Link>
         </div>
+      ) : filteredProducts.length === 0 ? (
+        <div className="bg-cream border border-sand rounded-xl p-10 text-center space-y-2">
+          <p className="font-serif text-lg text-taupe">No matching products found</p>
+          <p className="text-xs text-taupe/65">
+            Try clearing your search or switching stock filter pills.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setActiveFilter("all");
+            }}
+            className="mt-2 inline-flex items-center px-4 py-1.5 rounded-md border border-sand text-xs font-medium text-taupe hover:bg-beige transition cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
       ) : (
         /* Products List */
         <div className="space-y-3">
-          {products.map((product) => {
+          {filteredProducts.map((product) => {
             const firstImage =
               (product.images && product.images.length > 0
                 ? product.images[0]
                 : product.image) || null;
-            const isLowStock =
-              typeof product.stock === "number" && product.stock < 5;
+            const stockVal = typeof product.stock === "number" ? product.stock : 0;
+            const isOutOfStock = stockVal <= 0;
+            const isLowStock = stockVal > 0 && stockVal < 5;
             const isFeatured = !!product.featured;
 
             return (
@@ -219,11 +316,11 @@ export default function AdminProductsPage() {
                   <div className="flex flex-wrap items-center gap-3 text-sm">
                     <div className="flex items-baseline gap-1.5">
                       <span className="font-medium text-taupe">
-                        ₹{product.price?.toLocaleString() ?? 0}
+                        ₹{product.price?.toLocaleString("en-IN") ?? 0}
                       </span>
                       {product.mrp && product.mrp > (product.price ?? 0) && (
                         <span className="text-xs text-taupe/50 line-through">
-                          ₹{product.mrp.toLocaleString()}
+                          ₹{product.mrp.toLocaleString("en-IN")}
                         </span>
                       )}
                     </div>
@@ -232,21 +329,41 @@ export default function AdminProductsPage() {
 
                     <span
                       className={`text-sm ${
-                        isLowStock ? "text-red-600 font-medium" : "text-taupe/70"
+                        isOutOfStock || isLowStock
+                          ? "text-red-600 font-medium"
+                          : "text-taupe/70"
                       }`}
                     >
-                      Stock: {product.stock ?? 0}
-                      {isLowStock && (
+                      Stock: {stockVal}
+                      {isOutOfStock ? (
+                        <span className="ml-1 text-xs text-red-600 font-semibold">
+                          (Sold Out)
+                        </span>
+                      ) : isLowStock ? (
                         <span className="ml-1 text-xs text-red-500 font-normal">
                           (Low)
                         </span>
-                      )}
+                      ) : null}
                     </span>
                   </div>
                 </div>
 
                 {/* Right: Actions */}
                 <div className="flex items-center gap-2 self-end sm:self-center">
+                  {/* View Live Storefront Product */}
+                  {product.slug && (
+                    <Link
+                      href={`/product/${product.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-md hover:bg-beige text-taupe/60 hover:text-gold transition-colors"
+                      title="View on storefront"
+                      aria-label="View product on storefront"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </Link>
+                  )}
+
                   {/* Featured Toggle */}
                   <button
                     type="button"
@@ -255,7 +372,7 @@ export default function AdminProductsPage() {
                     title={
                       isFeatured ? "Featured product (click to unfeature)" : "Mark as featured"
                     }
-                    className="p-2 rounded-md hover:bg-beige text-taupe transition-colors"
+                    className="p-2 rounded-md hover:bg-beige text-taupe transition-colors cursor-pointer"
                     aria-label="Toggle featured"
                   >
                     <Star
@@ -280,8 +397,8 @@ export default function AdminProductsPage() {
                   {/* Delete Button */}
                   <button
                     type="button"
-                    onClick={() => handleDelete(product.id, product.name)}
-                    className="p-2 rounded-md hover:bg-red-50 text-taupe/70 hover:text-red-600 transition-colors"
+                    onClick={() => setProductToDelete(product)}
+                    className="p-2 rounded-md hover:bg-red-50 text-taupe/70 hover:text-red-600 transition-colors cursor-pointer"
                     title="Delete Product"
                     aria-label="Delete Product"
                   >
@@ -293,6 +410,24 @@ export default function AdminProductsPage() {
           })}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(productToDelete)}
+        title="Delete Product?"
+        description={
+          <>
+            Are you sure you want to permanently remove{" "}
+            <span className="font-medium text-taupe">
+              {productToDelete?.name || "this product"}
+            </span>
+            ? This cannot be undone.
+          </>
+        }
+        confirmLabel="Yes, Delete Product"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setProductToDelete(null)}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { subscribeToNewsletter } from "@/lib/newsletter-firestore";
 
 export default function NewsletterSignup() {
@@ -11,55 +12,65 @@ export default function NewsletterSignup() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!email.trim() || loading) return;
 
     setLoading(true);
     setMessage("");
 
-    const result = await subscribeToNewsletter(email, "homepage");
-
-    if (result.success) {
-      setMessage("Thanks for subscribing! Check your email for the coupon code.");
-      setIsError(false);
-      setEmail("");
-    } else {
-      setMessage(result.error || "Something went wrong. Try again.");
+    try {
+      const result = await subscribeToNewsletter(email, "homepage");
+      if (result.success) {
+        setMessage(
+          "Welcome to ALSayyedah! You'll be the first to know about new modest drops & festive offers."
+        );
+        setIsError(false);
+        setEmail("");
+      } else {
+        setMessage(result.error || "Something went wrong. Please try again.");
+        setIsError(true);
+      }
+    } catch {
+      setMessage("Could not connect right now. Please try again.");
       setIsError(true);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
-    <section className="bg-beige py-16 border-t border-sand/40">
+    <section className="bg-cream py-14 sm:py-16 border-t border-sand/50">
       <div className="max-w-2xl mx-auto px-4 text-center">
-        {/* 1. Small label */}
-        <span className="text-xs font-semibold tracking-widest text-gold uppercase block">
-          STAY UPDATED
+        <span className="text-xs font-semibold tracking-[0.28em] text-[#9A7432] uppercase block">
+          STYLE CIRCLE
         </span>
 
-        {/* 2. Heading */}
         <h2 className="font-serif text-3xl sm:text-4xl text-taupe tracking-wide mt-2">
-          Get 10% Off Your First Order
+          Stay Updated with New Drops
         </h2>
 
-        {/* 3. Subtext */}
-        <p className="text-sm sm:text-base text-taupe/70 mt-3 max-w-lg mx-auto font-sans leading-relaxed">
-          Join our newsletter for exclusive offers, new collections, and styling
-          tips. We&apos;ll send you a coupon code right away.
+        <p className="text-sm sm:text-base text-taupe/75 mt-3 max-w-lg mx-auto font-sans leading-relaxed">
+          Join our circle for Eid &amp; seasonal capsules, restock alerts, and modest styling notes. New members also unlock a{" "}
+          <Link href="/login" className="underline text-taupe hover:text-gold font-medium">
+            10% Welcome Reward
+          </Link>{" "}
+          on sign-in.
         </p>
 
-        {/* 4. Form */}
         <form onSubmit={handleSubmit} className="mt-6 max-w-md mx-auto">
           <div className="flex flex-col sm:flex-row gap-3">
+            <label htmlFor="newsletter-email" className="sr-only">
+              Email address
+            </label>
             <input
+              id="newsletter-email"
               type="email"
-              placeholder="Enter your email"
+              placeholder="Enter your email address"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (message) setMessage("");
               }}
-              className="w-full sm:flex-1 bg-cream border border-sand rounded-md px-4 py-3 text-taupe placeholder:text-taupe/40 focus:border-gold focus:outline-none text-sm font-sans transition-colors min-h-[44px]"
+              className="w-full sm:flex-1 bg-beige/60 border border-sand rounded-md px-4 py-3 text-taupe placeholder:text-taupe/50 focus:border-gold focus:outline-none text-sm font-sans transition-colors min-h-[44px]"
               required
             />
             <button
@@ -71,20 +82,18 @@ export default function NewsletterSignup() {
             </button>
           </div>
 
-          {/* 5. Message */}
           {message && (
             <p
               className={`text-sm mt-3 font-sans ${
-                isError ? "text-red-600" : "text-green-600 font-medium"
+                isError ? "text-red-600" : "text-emerald-700 font-medium"
               }`}
             >
               {message}
             </p>
           )}
 
-          {/* 6. Small privacy note */}
-          <p className="text-xs text-taupe/50 mt-3 font-sans">
-            No spam, ever. Unsubscribe anytime.
+          <p className="text-xs text-taupe/60 mt-3 font-sans">
+            No spam, ever. Your email stays private.
           </p>
         </form>
       </div>

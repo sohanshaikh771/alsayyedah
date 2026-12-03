@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Star, Loader2, Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
+import ConfirmModal from "@/components/ConfirmModal";
 import {
   listenAllReviews,
   updateReview,
@@ -13,6 +15,8 @@ export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [filter, setFilter] = useState<"pending" | "approved" | "all">("pending");
+  const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
     const unsubscribe = listenAllReviews((data) => {
@@ -30,25 +34,35 @@ export default function AdminReviewsPage() {
   const handleApprove = async (id: string) => {
     try {
       await updateReview(id, { approved: true });
+      toast.success("Review approved", { id: "admin-review" });
     } catch (err) {
       console.error("Failed to approve review:", err);
+      toast.error("Failed to approve review", { id: "admin-review" });
     }
   };
 
   const handleUnapprove = async (id: string) => {
     try {
       await updateReview(id, { approved: false });
+      toast.success("Review moved to pending", { id: "admin-review" });
     } catch (err) {
       console.error("Failed to unapprove review:", err);
+      toast.error("Failed to unapprove review", { id: "admin-review" });
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this review?")) return;
+  const handleConfirmDelete = async () => {
+    if (!reviewToDelete) return;
     try {
-      await deleteReview(id);
+      setDeleting(true);
+      await deleteReview(reviewToDelete.id);
+      setReviewToDelete(null);
+      toast("Review deleted", { icon: "🗑️", id: "admin-review" });
     } catch (err) {
       console.error("Failed to delete review:", err);
+      toast.error("Failed to delete review", { id: "admin-review" });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -252,7 +266,7 @@ export default function AdminReviewsPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleDelete(review.id)}
+                      onClick={() => setReviewToDelete(review)}
                       className="text-red-600 hover:text-red-700 p-1 transition-colors cursor-pointer flex items-center gap-1 text-xs"
                       title="Delete review"
                       aria-label="Delete review"
@@ -267,6 +281,24 @@ export default function AdminReviewsPage() {
           })}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(reviewToDelete)}
+        title="Delete Review?"
+        description={
+          <>
+            Remove review by{" "}
+            <span className="font-medium text-taupe">
+              {reviewToDelete?.userName || "this customer"}
+            </span>
+            ? This cannot be undone.
+          </>
+        }
+        confirmLabel="Yes, Delete Review"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setReviewToDelete(null)}
+      />
     </div>
   );
 }

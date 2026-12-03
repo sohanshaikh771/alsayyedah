@@ -45,7 +45,7 @@ export default function WishlistButton({
       slug: product.slug,
       name: product.name,
       price: product.price,
-      image: product.images?.[0] || `/products/${product.slug}-1.jpg`,
+      image: product.images?.[0] || "",
     };
 
     toggleItem(item);

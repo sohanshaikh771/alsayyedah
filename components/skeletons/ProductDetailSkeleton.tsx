@@ -2,7 +2,7 @@ import React from "react";
 
 export default function ProductDetailSkeleton() {
   return (
-    <div className="animate-pulse w-full select-none" aria-hidden="true">
+    <div className="w-full select-none" aria-hidden="true">
       {/* Breadcrumb skeleton */}
       <div className="flex items-center gap-2 mb-8">
         <div className="h-3 w-12 bg-sand rounded shimmer" />

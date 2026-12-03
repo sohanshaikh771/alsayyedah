@@ -11,6 +11,7 @@ import {
 import ImageUploader from "@/components/ImageUploader";
 import { Plus, Pencil, Trash2, X, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
+import ConfirmModal from "@/components/ConfirmModal";
 
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -26,6 +27,8 @@ export default function CategoriesPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [showModal, setShowModal] = useState<boolean>(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   // Form State
   const [name, setName] = useState<string>("");
@@ -144,15 +147,19 @@ export default function CategoriesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this category?")) return;
+  const handleConfirmDelete = async () => {
+    if (!categoryToDelete) return;
 
     try {
-      await deleteCategory(id);
+      setDeleting(true);
+      await deleteCategory(categoryToDelete.id);
+      setCategoryToDelete(null);
       toast("Category deleted", { icon: "🗑️" });
     } catch (error) {
       console.error("Error deleting category:", error);
       toast.error("Failed to delete category");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -318,7 +325,7 @@ export default function CategoriesPage() {
                   {/* Delete */}
                   <button
                     type="button"
-                    onClick={() => handleDelete(category.id)}
+                    onClick={() => setCategoryToDelete(category)}
                     className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-red-50 text-red-500 transition-colors duration-200 cursor-pointer"
                     title="Delete category"
                     aria-label="Delete category"
@@ -483,6 +490,24 @@ export default function CategoriesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(categoryToDelete)}
+        title="Delete Category?"
+        description={
+          <>
+            Remove category{" "}
+            <span className="font-medium text-taupe">
+              {categoryToDelete?.name || "this category"}
+            </span>
+            ? Products in this category will remain untouched.
+          </>
+        }
+        confirmLabel="Yes, Delete Category"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setCategoryToDelete(null)}
+      />
     </div>
   );
 }

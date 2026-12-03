@@ -26,6 +26,16 @@ const config: Config = {
         playfair: ["var(--font-playfair)", "serif"],
         inter: ["var(--font-inter)", "sans-serif"],
       },
+      boxShadow: {
+        "2xs": "0 1px 1px 0 rgb(0 0 0 / 0.04)",
+        xs: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+      },
+      backdropBlur: {
+        xs: "2px",
+      },
+      ringWidth: {
+        3: "3px",
+      },
     },
   },
   plugins: [],

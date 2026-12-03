@@ -16,6 +16,12 @@ import {
   Package,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import ConfirmModal from "@/components/ConfirmModal";
+import {
+  defaultSettings,
+  listenStoreSettings,
+  StoreSettings,
+} from "@/lib/settings-firestore";
 
 const STATUS_FILTERS = [
   "All",
@@ -100,10 +106,19 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
+
+  useEffect(() => {
+    const unsub = listenStoreSettings((data) => setSettings(data));
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const ordersRef = collection(db, "orders");
     const q = query(ordersRef, orderBy("createdAt", "desc"));
+    let fallbackUnsub: (() => void) | null = null;
 
     const unsubscribe = onSnapshot(
       q,
@@ -117,37 +132,49 @@ export default function AdminOrdersPage() {
       },
       (err) => {
         console.warn("Ordered onSnapshot error, fallback without orderBy:", err);
-        const unsubFallback = onSnapshot(ordersRef, (fallbackSnap) => {
-          const items = fallbackSnap.docs.map((d) => ({
-            id: d.id,
-            ...d.data(),
-          })) as Order[];
+        fallbackUnsub = onSnapshot(
+          ordersRef,
+          (fallbackSnap) => {
+            const items = fallbackSnap.docs.map((d) => ({
+              id: d.id,
+              ...d.data(),
+            })) as Order[];
 
-          items.sort((a, b) => {
-            const timeA = a.createdAt?.seconds || 0;
-            const timeB = b.createdAt?.seconds || 0;
-            return timeB - timeA;
-          });
+            items.sort((a, b) => {
+              const timeA = a.createdAt?.seconds || 0;
+              const timeB = b.createdAt?.seconds || 0;
+              return timeB - timeA;
+            });
 
-          setOrders(items);
-          setLoading(false);
-        });
-        return unsubFallback;
+            setOrders(items);
+            setLoading(false);
+          },
+          (fallbackErr) => {
+            console.error("Fallback orders onSnapshot failed:", fallbackErr);
+            setLoading(false);
+          }
+        );
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (fallbackUnsub) fallbackUnsub();
+    };
   }, []);
 
-  const handleDelete = async (orderId: string) => {
-    if (window.confirm("Are you sure you want to delete this order?")) {
-      try {
-        await deleteOrder(orderId);
-        toast("Order deleted", { icon: "🗑️" });
-      } catch (err) {
-        console.error("Failed to delete order:", err);
-        toast.error("Failed to delete order. Please try again.");
-      }
+  const handleConfirmDelete = async () => {
+    if (!orderToDelete) return;
+    try {
+      setDeleting(true);
+      await deleteOrder(orderToDelete.id);
+      setOrderToDelete(null);
+      toast("Order deleted", { icon: "🗑️" });
+    } catch (err) {
+      console.error("Failed to delete order:", err);
+      toast.error("Failed to delete order. Please try again.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -288,8 +315,9 @@ export default function AdminOrdersPage() {
             const cleanPhone = rawPhone.replace(/\D/g, "");
 
             // Pre-filled WhatsApp message
+            const storeName = settings.storeName || "ALSayyedah";
             const waMessage = encodeURIComponent(
-              `Hi ${recipientName}, regarding your ALSayyedah order #ALS${shortId}...`
+              `Hi ${recipientName}, regarding your ${storeName} order #ALS${shortId}...`
             );
             const waUrl = cleanPhone
               ? `https://wa.me/91${
@@ -330,7 +358,7 @@ export default function AdminOrdersPage() {
             const shippingFee =
               order.shipping !== undefined
                 ? order.shipping
-                : subtotal >= 1999
+                : subtotal >= (order.freeShippingThreshold || 1999)
                 ? 0
                 : 99;
 
@@ -347,10 +375,17 @@ export default function AdminOrdersPage() {
                 className="bg-cream border border-sand rounded-lg p-5 shadow-xs transition-colors hover:border-gold/50"
               >
                 {/* ROW 1 — Header */}
-                <div className="flex items-center justify-between gap-2 border-b border-sand/40 pb-2.5 mb-3">
-                  <span className="font-mono text-sm text-taupe/60 font-medium">
-                    Order #ALS{shortId}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 pb-2.5 mb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm text-taupe/70 font-medium">
+                      Order #ALS{shortId}
+                    </span>
+                    {order.orderRef && (
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-beige border border-sand text-taupe/70">
+                        Ref: {order.orderRef}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs text-taupe/60">
                     {formatOrderDate(order.createdAt)}
                   </span>
@@ -513,7 +548,7 @@ export default function AdminOrdersPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleDelete(order.id)}
+                      onClick={() => setOrderToDelete(order)}
                       className="p-1.5 text-taupe/50 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
                       title="Delete order"
                       aria-label="Delete order"
@@ -527,6 +562,16 @@ export default function AdminOrdersPage() {
           })}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(orderToDelete)}
+        title={`Delete Order #ALS${orderToDelete?.id.slice(-6).toUpperCase() || ""}?`}
+        description="Are you sure you want to permanently remove this order record? This action cannot be undone."
+        confirmLabel="Yes, Delete Order"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setOrderToDelete(null)}
+      />
     </div>
   );
 }

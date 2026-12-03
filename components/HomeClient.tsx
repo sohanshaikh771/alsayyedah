@@ -2,8 +2,18 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Sparkles, Heart, Truck, Check, MessageCircle, ChevronDown } from "lucide-react";
-import { FaWhatsapp } from "react-icons/fa";
+import {
+  Sparkles,
+  Heart,
+  Truck,
+  Check,
+  MessageCircle,
+  ChevronDown,
+  ShieldCheck,
+  Star,
+  ArrowRight,
+  Quote,
+} from "lucide-react";
 import { motion } from "framer-motion";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -11,7 +21,9 @@ import FeaturedProductsClient from "@/components/FeaturedProductsClient";
 import CategoryGrid from "@/components/CategoryGrid";
 import BrandStorySlider from "@/components/BrandStorySlider";
 import HeroImageSlider from "@/components/HeroImageSlider";
+import NewsletterSignup from "@/components/NewsletterSignup";
 import { Product } from "@/lib/products-firestore";
+import { Category } from "@/lib/categories-firestore";
 import { SiteContent, defaultContent } from "@/lib/content-firestore";
 import { BRAND } from "@/lib/constants";
 import {
@@ -19,18 +31,35 @@ import {
   defaultSettings,
   listenStoreSettings,
 } from "@/lib/settings-firestore";
-import { fadeInUp, staggerContainer, slideInLeft, slideInRight } from "@/lib/animations";
+import { slideInLeft, slideInRight } from "@/lib/animations";
+
+export interface SerializedReview {
+  id: string;
+  userName: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  productSlug: string;
+}
 
 interface HomeClientProps {
   initialProducts?: Product[];
   content?: SiteContent;
+  initialCategories?: Category[];
+  initialSettings?: StoreSettings;
+  initialReviews?: SerializedReview[];
 }
 
 export default function HomeClient({
   initialProducts = [],
   content = defaultContent,
+  initialCategories,
+  initialSettings,
+  initialReviews = [],
 }: HomeClientProps) {
-  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
+  const [settings, setSettings] = useState<StoreSettings>(
+    initialSettings || defaultSettings
+  );
 
   useEffect(() => {
     const unsubscribe = listenStoreSettings((data) => setSettings(data));
@@ -47,10 +76,10 @@ export default function HomeClient({
       : 1999;
 
   return (
-    <div className="min-h-screen flex flex-col bg-cream text-taupe w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-cream text-taupe w-full max-w-full overflow-x-clip">
       <Navbar />
 
-      <main className="flex-1 w-full max-w-full overflow-x-hidden">
+      <main className="flex-1 w-full max-w-full overflow-x-clip">
         {/* 1. HERO SECTION */}
         <section className="relative border-b border-sand/40 w-full max-w-full overflow-hidden">
           {/* ============ MOBILE + TABLET (< lg) ============ */}
@@ -137,7 +166,7 @@ export default function HomeClient({
 
                   <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
                     <a
-                      href={BRAND.whatsappLink}
+                      href={whatsappLink}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="border-2 border-cream text-cream backdrop-blur-sm bg-black/10 px-8 py-4 rounded-md uppercase tracking-wider text-sm font-semibold hover:bg-cream hover:text-taupe transition-all duration-300 flex items-center justify-center gap-2 select-none text-center"
@@ -258,8 +287,74 @@ export default function HomeClient({
           </div>
         </section>
 
+        {/* 1.5 BRAND PROMISE TRUST STRIP */}
+        <section className="w-full max-w-full bg-beige/70 border-b border-sand/50 overflow-hidden">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-cream border border-sand flex items-center justify-center flex-shrink-0">
+                  <Sparkles className="w-4 h-4 text-gold" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-serif text-sm font-semibold text-taupe leading-tight">
+                    Artisanal Fabrics
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-taupe/75 truncate">
+                    Saudi Crepe &amp; Korean Nida
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-cream border border-sand flex items-center justify-center flex-shrink-0">
+                  <Truck className="w-4 h-4 text-gold" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-serif text-sm font-semibold text-taupe leading-tight">
+                    Free Shipping
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-taupe/75 truncate">
+                    Orders above ₹{freeShippingThreshold.toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-cream border border-sand flex items-center justify-center flex-shrink-0">
+                  <ShieldCheck className="w-4 h-4 text-gold" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-serif text-sm font-semibold text-taupe leading-tight">
+                    Cash on Delivery
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-taupe/75 truncate">
+                    Pan-India delivery
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-cream border border-sand flex items-center justify-center flex-shrink-0">
+                  <Heart className="w-4 h-4 text-gold" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-serif text-sm font-semibold text-taupe leading-tight">
+                    Handcrafted Fit
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-taupe/75 truncate">
+                    Tailored modest silhouettes
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* 2. CATEGORIES SECTION */}
-        <CategoryGrid />
+        <CategoryGrid
+          initialCategories={initialCategories}
+          title={content.categoriesTitle}
+        />
 
         {/* 3. FEATURED PRODUCTS SECTION */}
         <FeaturedProductsClient
@@ -393,6 +488,88 @@ export default function HomeClient({
             </div>
           </div>
         </section>
+
+        {/* 5. CUSTOMER LOVE / VERIFIED REVIEWS SECTION */}
+        {initialReviews && initialReviews.length > 0 && (
+          <section className="w-full max-w-full bg-beige/60 border-b border-sand/50 py-14 sm:py-16 lg:py-20 overflow-hidden">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="text-center mb-10 sm:mb-12">
+                <div className="flex items-center justify-center gap-3 mb-3">
+                  <span className="w-8 h-[1px] bg-gold/60" />
+                  <span className="text-[10px] sm:text-xs tracking-[0.35em] text-gold uppercase font-semibold">
+                    CUSTOMER LOVE
+                  </span>
+                  <span className="w-8 h-[1px] bg-gold/60" />
+                </div>
+                <h2 className="font-serif text-3xl sm:text-4xl text-taupe">
+                  Worn with Grace Across India
+                </h2>
+                <p className="text-sm text-taupe/75 mt-2 max-w-md mx-auto">
+                  Real words from verified customers who embraced ALSayyedah
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+                {initialReviews.map((review) => (
+                  <div
+                    key={review.id}
+                    className="bg-cream border border-sand rounded-xl p-6 shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              className={`w-4 h-4 ${
+                                star <= review.rating
+                                  ? "text-gold fill-gold"
+                                  : "text-sand"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <Quote className="w-4 h-4 text-gold/50" />
+                      </div>
+
+                      {review.title && (
+                        <h3 className="font-serif text-lg font-medium text-taupe mb-1.5 line-clamp-1">
+                          {review.title}
+                        </h3>
+                      )}
+
+                      <p className="text-sm text-taupe/80 leading-relaxed line-clamp-4 font-sans">
+                        &ldquo;{review.comment}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="mt-5 pt-3 border-t border-sand/60 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-taupe truncate">
+                          {review.userName}
+                        </p>
+                        <p className="text-[11px] text-emerald-700 font-medium">
+                          Verified Buyer
+                        </p>
+                      </div>
+                      {review.productSlug && (
+                        <Link
+                          href={`/product/${review.productSlug}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:text-taupe transition-colors flex-shrink-0"
+                        >
+                          <span>View Piece</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+        {/* 6. NEWSLETTER STYLE CIRCLE */}
+        <NewsletterSignup />
       </main>
 
       <Footer />

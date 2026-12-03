@@ -1,17 +1,14 @@
 import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductGridClient from "@/components/ProductGridClient";
 import ProductGridSkeleton from "@/components/skeletons/ProductGridSkeleton";
+import { getActiveCategories } from "@/lib/categories-firestore";
+import { getAllProducts, getProductsByCategory } from "@/lib/products-firestore";
 
 export const revalidate = 0;
-
-export const metadata = {
-  title: "Shop Modest Collection — ALSayyedah",
-  description:
-    "Explore our handcrafted collection of luxury Abayas, Burkhas, Niqabs & Hijabs. Delivered across India.",
-};
 
 interface ShopPageProps {
   searchParams?:
@@ -19,12 +16,9 @@ interface ShopPageProps {
     | Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
-import { getActiveCategories } from "@/lib/categories-firestore";
-
-export default async function ShopPage({ searchParams }: ShopPageProps) {
-  const resolvedParams =
-    searchParams instanceof Promise ? await searchParams : searchParams;
-
+function getCategoryParam(
+  resolvedParams?: { [key: string]: string | string[] | undefined }
+): string {
   const rawParam =
     typeof resolvedParams?.c === "string"
       ? resolvedParams.c.toLowerCase().trim()
@@ -32,9 +26,58 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       ? resolvedParams.c[0]?.toLowerCase().trim()
       : undefined;
 
-  const categories = await getActiveCategories().catch(() => []);
+  return rawParam && rawParam !== "all" ? rawParam : "all";
+}
 
-  const activeCategory = rawParam && rawParam !== "all" ? rawParam : "all";
+export async function generateMetadata({
+  searchParams,
+}: ShopPageProps): Promise<Metadata> {
+  const resolvedParams =
+    searchParams instanceof Promise ? await searchParams : searchParams;
+  const activeCategory = getCategoryParam(resolvedParams);
+
+  const label =
+    activeCategory === "all"
+      ? "Shop Modest Collection"
+      : `${activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1)} Collection`;
+
+  const canonicalPath =
+    activeCategory === "all"
+      ? "/shop"
+      : `/shop?c=${encodeURIComponent(activeCategory)}`;
+
+  const description =
+    activeCategory === "all"
+      ? "Explore our handcrafted collection of luxury Abayas, Burkhas, Niqabs & Hijabs. Pan-India delivery & COD available."
+      : `Shop premium handcrafted ${activeCategory} designs at ALSayyedah. Breathable modest fabrics with Pan-India delivery.`;
+
+  return {
+    title: label,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      title: `${label} | ALSayyedah`,
+      description,
+      url: `https://alsayyedah.us.ci${canonicalPath}`,
+    },
+  };
+}
+
+export default async function ShopPage({ searchParams }: ShopPageProps) {
+  const resolvedParams =
+    searchParams instanceof Promise ? await searchParams : searchParams;
+
+  const activeCategory = getCategoryParam(resolvedParams);
+
+  const [categories, initialProducts] = await Promise.all([
+    getActiveCategories().catch(() => []),
+    (activeCategory === "all"
+      ? getAllProducts()
+      : getProductsByCategory(activeCategory)
+    ).catch(() => []),
+  ]);
 
   const filterOptions = [
     { label: "All", value: "all", href: "/shop" },
@@ -66,24 +109,24 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {/* Page Header */}
-        <div className="mb-8">
+        <div className="mb-6 sm:mb-8">
           <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl text-taupe tracking-tight capitalize">
             {pageTitle}
           </h1>
-          <p className="mt-2 text-sm text-taupe/70 font-sans">
+          <p className="mt-2 text-sm text-taupe/75 font-sans">
             Handcrafted modest designs delivered across India
           </p>
         </div>
 
-        {/* Filter Pills Row */}
-        <div className="flex gap-3 flex-wrap mb-10">
+        {/* Category Pills Row (horizontal scroll on mobile, wrapped on desktop) */}
+        <div className="flex gap-2.5 flex-nowrap overflow-x-auto pb-2 mb-6 sm:mb-8 sm:flex-wrap scrollbar-none">
           {filterOptions.map((option) => {
             const isActive = activeCategory === option.value;
             return (
               <Link
                 key={option.value}
                 href={option.href}
-                className={`px-5 py-2 rounded-full border text-sm font-medium tracking-wide transition-colors ${
+                className={`px-5 py-2 rounded-full border text-sm font-medium tracking-wide transition-colors whitespace-nowrap flex-shrink-0 min-h-[40px] flex items-center ${
                   isActive
                     ? "bg-taupe text-cream border-taupe shadow-sm"
                     : "bg-cream text-taupe border-sand hover:border-gold hover:text-gold"
@@ -95,9 +138,12 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
           })}
         </div>
 
-        {/* Products Grid with Skeleton Loading */}
+        {/* Products Grid with SSR initialProducts */}
         <Suspense fallback={<ProductGridSkeleton count={8} />}>
-          <ProductGridClient category={activeCategory} />
+          <ProductGridClient
+            category={activeCategory}
+            initialProducts={initialProducts}
+          />
         </Suspense>
       </main>
 

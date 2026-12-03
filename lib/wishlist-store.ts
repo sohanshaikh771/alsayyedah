@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 
 export type WishlistItem = {
   productId: string;
@@ -7,6 +7,12 @@ export type WishlistItem = {
   name: string;
   price: number;
   image: string;
+};
+
+const noopStorage: StateStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
 };
 
 export type WishlistStore = {
@@ -61,7 +67,7 @@ export const useWishlist = create<WishlistStore>()(
     {
       name: "alsayyedah-wishlist",
       storage: createJSONStorage(() =>
-        typeof window !== "undefined" ? window.localStorage : ({} as Storage)
+        typeof window !== "undefined" ? window.localStorage : noopStorage
       ),
       partialize: (state) => ({
         items: state.items,

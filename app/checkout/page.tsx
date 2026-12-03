@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck, ChevronLeft, ChevronDown, ChevronUp, Tag, X } from "lucide-react";
+import { Loader2, ShieldCheck, ChevronLeft, ChevronDown, ChevronUp, Tag, X, Gift } from "lucide-react";
 import { increment } from "firebase/firestore";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -11,7 +11,14 @@ import PremiumButton from "@/components/PremiumButton";
 import { useCart } from "@/lib/cart-store";
 import { useAuth } from "@/lib/auth-context";
 import { createOrder } from "@/lib/orders-firestore";
-import { validateCoupon, updateCoupon } from "@/lib/coupons-firestore";
+import { getProductById } from "@/lib/products-firestore";
+import {
+  validateCoupon,
+  updateCoupon,
+  getUserCoupons,
+  getTodayIST,
+  Coupon,
+} from "@/lib/coupons-firestore";
 import toast from "react-hot-toast";
 import {
   SavedAddress,
@@ -38,7 +45,6 @@ export default function CheckoutPage() {
   // Saved Addresses State
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
-  const [modifiedFromId, setModifiedFromId] = useState<string | null>(null);
   const [saveAddressForFuture, setSaveAddressForFuture] = useState(true);
 
   // Form State (6 required fields only)
@@ -54,6 +60,7 @@ export default function CheckoutPage() {
 
   // Coupon State
   const [couponCode, setCouponCode] = useState("");
+  const [availableRewards, setAvailableRewards] = useState<Coupon[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<{
     id: string;
     code: string;
@@ -77,30 +84,71 @@ export default function CheckoutPage() {
     return () => unsubscribe();
   }, []);
 
+  // Shift floating WhatsApp/BackToTop buttons up on mobile/tablet so Checkout sticky bar never overlaps them
+  useEffect(() => {
+    const visible = mounted && items.length > 0;
+    window.dispatchEvent(
+      new CustomEvent("alsayyedah:stickybar", { detail: { visible } })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("alsayyedah:stickybar", { detail: { visible: false } })
+      );
+    };
+  }, [mounted, items.length]);
+
+  // Fetch active rewards for logged-in customer so they can apply with 1 click
+  useEffect(() => {
+    if (!user) {
+      setAvailableRewards([]);
+      return;
+    }
+    let isMounted = true;
+    const todayStr = getTodayIST();
+    getUserCoupons(user.uid)
+      .then((list) => {
+        if (!isMounted) return;
+        const usable = list.filter((c) => {
+          const isNotStarted = Boolean(c.validFrom && c.validFrom > todayStr);
+          const isExpired = Boolean(c.validTill && c.validTill < todayStr);
+          const isUsed = Boolean(c.maxUses > 0 && c.usedCount >= c.maxUses);
+          return c.active !== false && !isNotStarted && !isExpired && !isUsed;
+        });
+        setAvailableRewards(usable);
+      })
+      .catch(() => {
+        if (isMounted) setAvailableRewards([]);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [user]);
+
   // Subscribe to saved addresses if user is logged in
   useEffect(() => {
     if (!user) {
       setSavedAddresses([]);
       return;
     }
+    let initialApplied = false;
     const unsubscribe = subscribeUserAddresses(user.uid, (list) => {
       setSavedAddresses(list);
-      // Auto-select default or first address initially if none selected yet
-      if (list.length > 0 && !selectedAddressId) {
+      if (list.length > 0 && !initialApplied) {
+        initialApplied = true;
         const def = list.find((a) => a.isDefault) || list[0];
         if (def) {
-          setSelectedAddressId(def.id);
-          setFullName(def.fullName);
-          setPhone(def.phone);
-          setAddress(def.address);
-          setCity(def.city);
-          setState(def.state);
-          setPincode(def.pincode);
+          setSelectedAddressId((prev) => prev || def.id);
+          setFullName((prev) => prev || def.fullName);
+          setPhone((prev) => prev || def.phone);
+          setAddress((prev) => prev || def.address);
+          setCity((prev) => prev || def.city);
+          setState((prev) => prev || def.state);
+          setPincode((prev) => prev || def.pincode);
         }
       }
     });
     return () => unsubscribe();
-  }, [user, selectedAddressId]);
+  }, [user]);
 
   // Cart Guard: redirect if empty once mounted
   useEffect(() => {
@@ -122,36 +170,52 @@ export default function CheckoutPage() {
 
   const subtotal = totalPrice();
   const couponDiscount = appliedCoupon ? appliedCoupon.discount : 0;
-  const isFreeShipping = subtotal >= settings.freeShippingAbove;
+  const freeShippingThreshold =
+    typeof settings?.freeShippingAbove === "number" &&
+    settings.freeShippingAbove >= 0
+      ? settings.freeShippingAbove
+      : 1999;
+  const isFreeShipping = subtotal >= freeShippingThreshold;
   const shippingFee = isFreeShipping ? 0 : settings.shippingCharge;
   const codFee = settings.codCharge;
   const total = Math.max(0, subtotal - couponDiscount) + shippingFee + codFee;
 
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) {
+  const applyCouponCode = async (rawCode: string) => {
+    const trimmed = rawCode.trim().toUpperCase();
+    if (!trimmed) {
       const err = "Please enter a coupon code";
       setCouponError(err);
       toast.error(err, { id: "coupon" });
       return;
     }
+    setCouponCode(trimmed);
     setCouponLoading(true);
     setCouponError("");
 
-    const result = await validateCoupon(couponCode, subtotal);
+    try {
+      const result = await validateCoupon(trimmed, subtotal, user?.uid);
 
-    if (!result.valid || !result.coupon) {
-      const err = result.error || "Invalid coupon";
+      if (!result.valid || !result.coupon) {
+        const err = result.error || "Invalid coupon";
+        setCouponError(err);
+        setAppliedCoupon(null);
+        toast.error(err, { id: "coupon" });
+      } else {
+        const discount = result.discount ?? 0;
+        setAppliedCoupon({ ...result.coupon, discount });
+        setCouponError("");
+        toast.success(`Coupon applied! You saved ₹${discount}`, { id: "coupon" });
+      }
+    } catch {
+      const err = "Could not apply coupon. Please try again.";
       setCouponError(err);
-      setAppliedCoupon(null);
       toast.error(err, { id: "coupon" });
-    } else {
-      const discount = result.discount ?? 0;
-      setAppliedCoupon({ ...result.coupon, discount });
-      setCouponError("");
-      toast.success(`Coupon applied! You saved ₹${discount}`, { id: "coupon" });
+    } finally {
+      setCouponLoading(false);
     }
-    setCouponLoading(false);
   };
+
+  const handleApplyCoupon = () => applyCouponCode(couponCode);
 
   const handleRemoveCoupon = () => {
     setAppliedCoupon(null);
@@ -204,7 +268,6 @@ export default function CheckoutPage() {
     setter(value);
     // If user modifies a field, deselect the saved address radio
     if (selectedAddressId && selectedAddressId !== "new") {
-      setModifiedFromId(selectedAddressId);
       setSelectedAddressId("new");
     }
     if (errors[field]) {
@@ -218,7 +281,6 @@ export default function CheckoutPage() {
 
   const handleSelectSavedAddress = (addr: SavedAddress) => {
     setSelectedAddressId(addr.id);
-    setModifiedFromId(null);
     setFullName(addr.fullName);
     setPhone(addr.phone);
     setAddress(addr.address);
@@ -230,7 +292,6 @@ export default function CheckoutPage() {
 
   const handleSelectNewAddress = () => {
     setSelectedAddressId("new");
-    setModifiedFromId(null);
     setFullName(user?.displayName || "");
     const cleanPhone = user?.phoneNumber
       ? user.phoneNumber.replace(/\+91|\D/g, "")
@@ -243,8 +304,9 @@ export default function CheckoutPage() {
     setErrors({});
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     // 1. Validate form first
     if (!validate()) {
@@ -257,114 +319,174 @@ export default function CheckoutPage() {
 
     setIsSubmitting(true);
 
-    // 2. Build WhatsApp message
-    const orderRef = `ALS-${Date.now().toString(36).toUpperCase()}`;
-    const shippingStr = isFreeShipping ? "FREE" : `₹${shippingFee}`;
-    const codCharges = codFee;
-    const couponLine = appliedCoupon
-      ? `*Coupon (${appliedCoupon.code}):* -₹${appliedCoupon.discount}\n`
-      : "";
+    try {
+      // 2. Verify live Firestore stock & prices for all cart items
+      const liveProducts = await Promise.all(
+        items.map((item) => getProductById(item.productId))
+      );
 
-    const message = `🛍️ *NEW ORDER — ALSayyedah*
+      const verifiedItems = [];
+      let verifiedSubtotal = 0;
 
-*Order Ref:* ${orderRef}
+      for (let idx = 0; idx < items.length; idx++) {
+        const cartItem = items[idx];
+        const liveProduct = liveProducts[idx];
 
-*Items:*
-${items.map((i) => `• ${i.name} (${i.size}, ${i.color}) x${i.qty} = ₹${i.price * i.qty}`).join("\n")}
+        if (!liveProduct) {
+          toast.error(`"${cartItem.name}" is no longer available`, {
+            id: "checkout-stock",
+          });
+          setIsSubmitting(false);
+          return;
+        }
 
-*Subtotal:* ₹${subtotal}
-${couponLine}*Shipping:* ${shippingStr}
-*COD Charges:* ₹${codCharges}
-*Total:* ₹${total}
-*Payment:* Cash on Delivery
+        if (liveProduct.stock <= 0) {
+          toast.error(`Sorry, "${liveProduct.name}" is currently sold out`, {
+            id: "checkout-stock",
+          });
+          setIsSubmitting(false);
+          return;
+        }
 
-*Delivery Address:*
-${fullName.trim()}
-${address.trim()}
-${city.trim()}, ${state.trim()} - ${pincode.replace(/\D/g, "")}
-📞 ${phone.replace(/\D/g, "")}
+        if (cartItem.qty > liveProduct.stock) {
+          toast.error(
+            `Only ${liveProduct.stock} left for "${liveProduct.name}". Please adjust quantity in bag.`,
+            { id: "checkout-stock" }
+          );
+          setIsSubmitting(false);
+          return;
+        }
 
-Please confirm my order. Shukriya! 🙏`;
+        verifiedSubtotal += liveProduct.price * cartItem.qty;
+        verifiedItems.push({
+          productId: cartItem.productId,
+          slug: liveProduct.slug || cartItem.slug,
+          name: liveProduct.name || cartItem.name,
+          price: liveProduct.price,
+          qty: cartItem.qty,
+          size: cartItem.size || "Free Size",
+          color: cartItem.color || "Default",
+          image: liveProduct.images?.[0] || cartItem.image || "",
+        });
+      }
 
-    const waNumber = settings.whatsappNumber
-      ? settings.whatsappNumber.replace(/[^0-9]/g, "")
-      : "919925837795";
-    const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
+      // 3. Re-validate applied coupon against verified live subtotal
+      let verifiedCoupon: { id: string; code: string; discount: number } | null = null;
+      if (appliedCoupon?.code) {
+        const couponCheck = await validateCoupon(
+          appliedCoupon.code,
+          verifiedSubtotal,
+          user?.uid
+        );
+        if (!couponCheck.valid || !couponCheck.coupon) {
+          setAppliedCoupon(null);
+          const msg = couponCheck.error || "Applied coupon is no longer valid";
+          setCouponError(msg);
+          toast.error(msg, { id: "coupon" });
+          setIsSubmitting(false);
+          return;
+        }
+        verifiedCoupon = {
+          id: couponCheck.coupon.id,
+          code: couponCheck.coupon.code,
+          discount: couponCheck.discount ?? 0,
+        };
+      }
 
-    // 3. Open WhatsApp IMMEDIATELY (fresh user gesture — before any await)
-    window.open(waUrl, "_blank");
+      const verifiedDiscount = verifiedCoupon?.discount || 0;
+      const verifiedFreeShip = verifiedSubtotal >= freeShippingThreshold;
+      const verifiedShippingFee = verifiedFreeShip ? 0 : settings.shippingCharge;
+      const verifiedCodFee = settings.codCharge;
+      const verifiedTotal =
+        Math.max(0, verifiedSubtotal - verifiedDiscount) +
+        verifiedShippingFee +
+        verifiedCodFee;
 
-    // 4. Save to Firestore in background (no await — fire and forget)
-    createOrder({
-      userId: user?.uid || null,
-      customerName: fullName.trim(),
-      customerPhone: phone.replace(/\D/g, ""),
-      items: items.map((i) => ({
-        productId: i.productId,
-        name: i.name,
-        price: i.price,
-        qty: i.qty,
-        size: i.size,
-        color: i.color,
-        image: i.image,
-      })),
-      subtotal,
-      shipping: shippingFee,
-      codCharges,
-      freeShippingThreshold: settings.freeShippingAbove,
-      total,
-      coupon: appliedCoupon
-        ? {
-            code: appliedCoupon.code,
-            discount: appliedCoupon.discount,
-          }
-        : null,
-      paymentMethod: "COD",
-      address: {
-        fullName: fullName.trim(),
-        phone: phone.replace(/\D/g, ""),
-        address: address.trim(),
-        city: city.trim(),
-        state: state.trim(),
-        pincode: pincode.replace(/\D/g, ""),
-      },
-      orderRef,
-    }).catch((err: unknown) => console.error("Background order save failed:", err));
+      const orderRef = `ALS-${Date.now().toString(36).toUpperCase()}`;
+      const orderPayload = {
+        userId: user?.uid || null,
+        customerName: fullName.trim(),
+        customerPhone: phone.replace(/\D/g, ""),
+        items: verifiedItems,
+        subtotal: verifiedSubtotal,
+        shipping: verifiedShippingFee,
+        codCharges: verifiedCodFee,
+        freeShippingThreshold,
+        total: verifiedTotal,
+        coupon: verifiedCoupon
+          ? {
+              code: verifiedCoupon.code,
+              discount: verifiedCoupon.discount,
+            }
+          : null,
+        paymentMethod: "COD" as const,
+        address: {
+          fullName: fullName.trim(),
+          phone: phone.replace(/\D/g, ""),
+          address: address.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          pincode: pincode.replace(/\D/g, ""),
+        },
+        orderRef,
+      };
 
-    // 4a. Update coupon usage count if coupon applied
-    if (appliedCoupon?.id) {
-      try {
-        updateCoupon(appliedCoupon.id, {
+      // 4. Persist verified order FIRST before clearing cart
+      const orderDoc = await createOrder(orderPayload);
+
+      // Store receipt snapshot in sessionStorage so guest buyers see full receipt immediately
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.setItem(
+            `alsayyedah-last-order-${orderDoc.id}`,
+            JSON.stringify({
+              id: orderDoc.id,
+              ...orderPayload,
+              status: "PENDING",
+              createdAt: new Date().toISOString(),
+            })
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      // 5. Update coupon usage & save address best-effort (after order persisted)
+      if (verifiedCoupon?.id) {
+        updateCoupon(verifiedCoupon.id, {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           usedCount: increment(1) as any,
         }).catch((err) =>
           console.error("Failed to increment coupon usedCount:", err)
         );
-      } catch (err) {
-        console.error("Failed to update coupon usage:", err);
       }
+
+      if (user && isNewAddress && saveAddressForFuture) {
+        saveAddress(user.uid, {
+          fullName: fullName.trim(),
+          phone: phone.replace(/\D/g, ""),
+          address: address.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          pincode: pincode.replace(/\D/g, ""),
+          isDefault: savedAddresses.length === 0,
+        }).catch((err) => console.error("Background save address failed:", err));
+      }
+
+      // 6. Clear cart only after order saved, then show dedicated order receipt
+      clearCart();
+      toast.success("Order placed! Send confirmation on WhatsApp.", {
+        id: "checkout-order",
+      });
+      router.push(`/order-success/${orderDoc.id}`);
+    } catch (err) {
+      console.error("Order submission failed:", err);
+      toast.error(
+        "Could not place order right now. Your bag items are safe — please try again.",
+        { id: "checkout-order" }
+      );
+      setIsSubmitting(false);
     }
-
-    // 4b. Save to saved addresses if user is logged in, used a NEW address, and checked the box
-    if (user && isNewAddress && saveAddressForFuture) {
-      saveAddress(user.uid, {
-        fullName: fullName.trim(),
-        phone: phone.replace(/\D/g, ""),
-        address: address.trim(),
-        city: city.trim(),
-        state: state.trim(),
-        pincode: pincode.replace(/\D/g, ""),
-        isDefault: savedAddresses.length === 0,
-      }).catch((err) => console.error("Background save address failed:", err));
-    }
-
-    // 5. Clear cart
-    clearCart();
-
-    // 6. Redirect to success page
-    setTimeout(() => {
-      router.push("/order-success");
-    }, 500);
   };
 
   if (!mounted || items.length === 0) {
@@ -505,16 +627,19 @@ Please confirm my order. Shukriya! 🙏`;
                     </span>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2" role="radiogroup" aria-label="Saved delivery addresses">
                     {savedAddresses.map((addr) => {
                       const isSelected = selectedAddressId === addr.id;
                       const firstLine = addr.address.split("\n")[0] || addr.address;
 
                       return (
-                        <div
+                        <button
                           key={addr.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
                           onClick={() => handleSelectSavedAddress(addr)}
-                          className={`border rounded-md p-3 cursor-pointer transition-all flex items-start gap-3 ${
+                          className={`w-full text-left border rounded-md p-3 cursor-pointer transition-all flex items-start gap-3 ${
                             isSelected
                               ? "border-taupe bg-cream ring-1 ring-taupe shadow-2xs"
                               : "border-sand/70 bg-cream/70 hover:border-gold"
@@ -544,7 +669,7 @@ Please confirm my order. Shukriya! 🙏`;
                                 +91 {addr.phone}
                               </span>
                               {addr.isDefault && (
-                                <span className="text-[10px] bg-gold text-cream font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-auto">
+                                <span className="text-[10px] bg-[#8C6828] text-cream font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-auto">
                                   DEFAULT
                                 </span>
                               )}
@@ -555,14 +680,17 @@ Please confirm my order. Shukriya! 🙏`;
                               {addr.pincode ? ` (${addr.pincode})` : ""}
                             </p>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
 
                     {/* Option: Enter new address manually */}
-                    <div
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedAddressId === "new"}
                       onClick={handleSelectNewAddress}
-                      className={`border rounded-md p-3 cursor-pointer transition-all flex items-center gap-3 ${
+                      className={`w-full text-left border rounded-md p-3 cursor-pointer transition-all flex items-center gap-3 ${
                         selectedAddressId === "new"
                           ? "border-taupe bg-cream ring-1 ring-taupe shadow-2xs"
                           : "border-sand/70 bg-cream/70 hover:border-gold"
@@ -583,11 +711,11 @@ Please confirm my order. Shukriya! 🙏`;
                         <span className="font-semibold text-taupe text-sm">
                           Enter new address manually
                         </span>
-                        <p className="text-taupe/60 text-[11px]">
+                        <p className="text-taupe/65 text-[11px]">
                           Clear selection and type a new delivery address
                         </p>
                       </div>
-                    </div>
+                    </button>
                   </div>
                 </div>
               )}
@@ -595,17 +723,23 @@ Please confirm my order. Shukriya! 🙏`;
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Full Name */}
                 <div className="sm:col-span-2" data-error={!!errors.fullName}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-fullName"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     Full Name <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="checkout-fullName"
                     type="text"
+                    autoComplete="name"
                     value={fullName}
                     onChange={(e) =>
                       handleInputChange("fullName", e.target.value, setFullName)
                     }
                     placeholder="e.g. Fatima Shaikh"
-                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/40 focus:outline-none transition-colors min-h-[44px] ${
+                    aria-invalid={!!errors.fullName}
+                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:outline-none transition-colors min-h-[44px] ${
                       errors.fullName
                         ? "border-red-500 focus:border-red-600 bg-red-50/20"
                         : "border-sand focus:border-gold"
@@ -618,7 +752,10 @@ Please confirm my order. Shukriya! 🙏`;
 
                 {/* 2. Phone */}
                 <div className="sm:col-span-2" data-error={!!errors.phone}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-phone"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     Phone Number (10 digits) <span className="text-red-500">*</span>
                   </label>
                   <div className="relative flex items-center">
@@ -626,18 +763,22 @@ Please confirm my order. Shukriya! 🙏`;
                       +91
                     </span>
                     <input
+                      id="checkout-phone"
                       type="tel"
-                      maxLength={10}
+                      inputMode="numeric"
+                      autoComplete="tel-national"
                       value={phone}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, "");
                         handleInputChange(
                           "phone",
-                          e.target.value.replace(/\D/g, ""),
+                          digits.length > 10 ? digits.slice(-10) : digits,
                           setPhone
-                        )
-                      }
+                        );
+                      }}
                       placeholder="9876543210"
-                      className={`w-full bg-beige/40 border rounded pl-14 pr-3.5 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/40 focus:outline-none transition-colors min-h-[44px] ${
+                      aria-invalid={!!errors.phone}
+                      className={`w-full bg-beige/40 border rounded pl-14 pr-3.5 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:outline-none transition-colors min-h-[44px] ${
                         errors.phone
                           ? "border-red-500 focus:border-red-600 bg-red-50/20"
                           : "border-sand focus:border-gold"
@@ -651,17 +792,23 @@ Please confirm my order. Shukriya! 🙏`;
 
                 {/* 3. Full Address */}
                 <div className="sm:col-span-2" data-error={!!errors.address}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-address"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     Full Address <span className="text-red-500">*</span>
                   </label>
                   <textarea
+                    id="checkout-address"
                     rows={3}
+                    autoComplete="street-address"
                     value={address}
                     onChange={(e) =>
                       handleInputChange("address", e.target.value, setAddress)
                     }
                     placeholder="House/Flat no., Building name, Street, Area, Landmark"
-                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/40 focus:outline-none transition-colors resize-y ${
+                    aria-invalid={!!errors.address}
+                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:outline-none transition-colors resize-y ${
                       errors.address
                         ? "border-red-500 focus:border-red-600 bg-red-50/20"
                         : "border-sand focus:border-gold"
@@ -674,17 +821,23 @@ Please confirm my order. Shukriya! 🙏`;
 
                 {/* 4. City */}
                 <div data-error={!!errors.city}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-city"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     City <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="checkout-city"
                     type="text"
+                    autoComplete="address-level2"
                     value={city}
                     onChange={(e) =>
                       handleInputChange("city", e.target.value, setCity)
                     }
                     placeholder="e.g. Mumbai"
-                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/40 focus:outline-none transition-colors min-h-[44px] ${
+                    aria-invalid={!!errors.city}
+                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:outline-none transition-colors min-h-[44px] ${
                       errors.city
                         ? "border-red-500 focus:border-red-600 bg-red-50/20"
                         : "border-sand focus:border-gold"
@@ -697,14 +850,20 @@ Please confirm my order. Shukriya! 🙏`;
 
                 {/* 5. State */}
                 <div data-error={!!errors.state}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-state"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     State <span className="text-red-500">*</span>
                   </label>
                   <select
+                    id="checkout-state"
+                    autoComplete="address-level1"
                     value={state}
                     onChange={(e) =>
                       handleInputChange("state", e.target.value, setState)
                     }
+                    aria-invalid={!!errors.state}
                     className={`w-full bg-beige/40 border rounded px-3.5 py-3 text-base sm:text-sm text-taupe focus:outline-none transition-colors cursor-pointer min-h-[44px] ${
                       errors.state
                         ? "border-red-500 focus:border-red-600 bg-red-50/20"
@@ -725,11 +884,17 @@ Please confirm my order. Shukriya! 🙏`;
 
                 {/* 6. Pincode */}
                 <div className="sm:col-span-2" data-error={!!errors.pincode}>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5">
+                  <label
+                    htmlFor="checkout-pincode"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
                     Pincode (6 digits) <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="checkout-pincode"
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
                     maxLength={6}
                     value={pincode}
                     onChange={(e) =>
@@ -740,7 +905,8 @@ Please confirm my order. Shukriya! 🙏`;
                       )
                     }
                     placeholder="e.g. 400001"
-                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/40 focus:outline-none transition-colors min-h-[44px] ${
+                    aria-invalid={!!errors.pincode}
+                    className={`w-full bg-beige/40 border rounded px-4 py-3 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:outline-none transition-colors min-h-[44px] ${
                       errors.pincode
                         ? "border-red-500 focus:border-red-600 bg-red-50/20"
                         : "border-sand focus:border-gold"
@@ -808,39 +974,73 @@ Please confirm my order. Shukriya! 🙏`;
                 </div>
 
                 {/* Coupon Code Section (above Subtotal) */}
-                <div className="pt-3 border-t border-sand/60">
+                <div className="pt-3 border-t border-sand/60 space-y-2.5">
                   {!appliedCoupon ? (
-                    <div className="bg-cream border border-sand rounded-md p-3 mb-1">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          placeholder="Enter coupon code"
-                          value={couponCode}
-                          onChange={(e) => {
-                            setCouponCode(e.target.value.toUpperCase());
-                            if (couponError) setCouponError("");
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleApplyCoupon();
-                            }
-                          }}
-                          className="flex-1 bg-transparent border-none outline-none text-sm uppercase font-mono text-taupe placeholder:text-taupe/40 min-w-0"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleApplyCoupon}
-                          disabled={couponLoading}
-                          className="bg-taupe text-cream px-4 py-1.5 rounded-md text-xs hover:bg-gold transition-colors font-medium disabled:opacity-50 cursor-pointer flex-shrink-0"
-                        >
-                          {couponLoading ? "Checking..." : "Apply"}
-                        </button>
+                    <>
+                      <div className="bg-cream border border-sand rounded-md p-3">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="Enter coupon code"
+                            value={couponCode}
+                            onChange={(e) => {
+                              setCouponCode(e.target.value.toUpperCase());
+                              if (couponError) setCouponError("");
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleApplyCoupon();
+                              }
+                            }}
+                            className="flex-1 bg-transparent border-none outline-none text-sm uppercase font-mono text-taupe placeholder:text-taupe/40 min-w-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplyCoupon}
+                            disabled={couponLoading}
+                            className="bg-taupe text-cream px-4 py-1.5 rounded-md text-xs hover:bg-gold transition-colors font-medium disabled:opacity-50 cursor-pointer flex-shrink-0"
+                          >
+                            {couponLoading ? "Checking..." : "Apply"}
+                          </button>
+                        </div>
+                        {couponError && (
+                          <p className="text-red-500 text-xs mt-2">{couponError}</p>
+                        )}
                       </div>
-                      {couponError && (
-                        <p className="text-red-500 text-xs mt-2">{couponError}</p>
+
+                      {/* One-click Available Reward Coupons for logged-in users */}
+                      {availableRewards.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-medium text-taupe/75 flex items-center gap-1.5">
+                            <Gift className="w-3.5 h-3.5 text-gold" />
+                            <span>Available Rewards (tap to apply):</span>
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {availableRewards.map((reward) => (
+                              <button
+                                key={reward.id}
+                                type="button"
+                                disabled={couponLoading}
+                                onClick={() => applyCouponCode(reward.code)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-dashed border-gold bg-cream hover:bg-gold/10 text-xs transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <span className="font-mono font-bold text-taupe">
+                                  {reward.code}
+                                </span>
+                                <span className="text-[10px] font-semibold text-gold">
+                                  (
+                                  {reward.type === "percentage"
+                                    ? `${reward.value}% OFF`
+                                    : `₹${reward.value} OFF`}
+                                  )
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       )}
-                    </div>
+                    </>
                   ) : (
                     <div className="bg-green-50 border border-green-200 rounded-md p-3 mb-1 space-y-1">
                       <div className="flex items-center justify-between">
@@ -980,8 +1180,16 @@ Please confirm my order. Shukriya! 🙏`;
                     )}
                   </PremiumButton>
 
-                  <p className="text-[11px] text-center text-taupe/60 leading-tight">
-                    By placing your order, you agree to ALSayyedah&apos;s Terms &amp; Conditions and Privacy Policy.
+                  <p className="text-[11px] text-center text-taupe/70 leading-tight">
+                    By placing your order, you agree to {settings.storeName || "ALSayyedah"}&apos;s{" "}
+                    <Link href="/terms" className="underline hover:text-gold">
+                      Terms &amp; Conditions
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" className="underline hover:text-gold">
+                      Privacy Policy
+                    </Link>
+                    .
                   </p>
 
                   <div className="flex items-center justify-center gap-1.5 text-[11px] text-taupe/70 pt-1">

@@ -9,7 +9,7 @@ import {
 import { db } from "./firebase";
 
 export interface DayRevenue {
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (IST)
   displayDate: string; // e.g. "4 Nov"
   revenue: number;
 }
@@ -22,6 +22,8 @@ export interface DashboardProduct {
   images?: string[];
   category?: string;
   stock?: number;
+  featured?: boolean;
+  createdAt?: unknown;
   [key: string]: unknown;
 }
 
@@ -45,6 +47,24 @@ export interface DashboardOrder {
   [key: string]: unknown;
 }
 
+function getDateIST(d: Date): string {
+  try {
+    return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  } catch {
+    return d.toISOString().split("T")[0];
+  }
+}
+
+function getMillis(val: unknown): number {
+  if (!val) return 0;
+  const ts = val as { seconds?: number; toMillis?: () => number; toDate?: () => Date };
+  if (typeof ts?.toMillis === "function") return ts.toMillis();
+  if (typeof ts?.toDate === "function") return ts.toDate().getTime();
+  if (typeof ts?.seconds === "number") return ts.seconds * 1000;
+  const parsed = new Date(val as string | number).getTime();
+  return isNaN(parsed) ? 0 : parsed;
+}
+
 export async function getRecentOrders(): Promise<DashboardOrder[]> {
   try {
     const q = query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(5));
@@ -61,105 +81,66 @@ export async function getRecentOrders(): Promise<DashboardOrder[]> {
       ...(doc.data() as DocumentData),
     })) as DashboardOrder[];
 
-    items.sort((a, b) => {
-      const getTime = (val: unknown): number => {
-        if (!val) return 0;
-        const ts = val as { seconds?: number; toDate?: () => Date };
-        if (ts.seconds) return ts.seconds * 1000;
-        if (typeof ts.toDate === "function") return ts.toDate().getTime();
-        return new Date(val as string | number).getTime() || 0;
-      };
-      return getTime(b.createdAt) - getTime(a.createdAt);
-    });
-
+    items.sort((a, b) => getMillis(b.createdAt) - getMillis(a.createdAt));
     return items.slice(0, 5);
   }
 }
 
 export async function getLast7DaysRevenue(): Promise<DayRevenue[]> {
-  try {
-    const q = query(collection(db, "orders"));
-    const snap = await getDocs(q);
-    const orders = snap.docs.map((doc) => doc.data() as DocumentData);
-
-    // Initialize last 7 days with 0
-    const last7Days: DayRevenue[] = Array.from({ length: 7 }, (_, i) => {
-      const date = new Date();
-      date.setDate(date.getDate() - (6 - i)); // Last 7 days including today
+  const buildEmptyDays = (): DayRevenue[] =>
+    Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000);
       return {
-        date: date.toISOString().split("T")[0], // YYYY-MM-DD
+        date: getDateIST(date),
         displayDate: date.toLocaleDateString("en-IN", {
           day: "numeric",
           month: "short",
+          timeZone: "Asia/Kolkata",
         }),
         revenue: 0,
       };
     });
 
-    // Sum revenue for each day
-    orders.forEach((order) => {
-      if (order.status === "CANCELLED" || !order.createdAt) return;
+  const last7Days = buildEmptyDays();
+  const snap = await getDocs(collection(db, "orders"));
 
-      // Handle Firestore timestamp
-      let orderDate: Date | null = null;
-      const ts = order.createdAt as { seconds?: number; toDate?: () => Date } | null;
+  snap.docs.forEach((docSnap) => {
+    const order = docSnap.data() as DocumentData;
+    const status = String(order.status || "").toUpperCase();
+    if (status === "CANCELLED" || !order.createdAt) return;
 
-      if (typeof ts === "object" && ts !== null) {
-        if (typeof ts.toDate === "function") {
-          orderDate = ts.toDate();
-        } else if (typeof ts.seconds === "number") {
-          orderDate = new Date(ts.seconds * 1000);
-        }
-      } else if (order.createdAt instanceof Date) {
-        orderDate = order.createdAt;
-      } else if (
-        typeof order.createdAt === "string" ||
-        typeof order.createdAt === "number"
-      ) {
-        orderDate = new Date(order.createdAt);
-      }
+    const ms = getMillis(order.createdAt);
+    if (!ms) return;
 
-      if (orderDate && !isNaN(orderDate.getTime())) {
-        const dateStr = orderDate.toISOString().split("T")[0];
-        const dayObj = last7Days.find((d) => d.date === dateStr);
+    const dateStr = getDateIST(new Date(ms));
+    const dayObj = last7Days.find((d) => d.date === dateStr);
 
-        if (dayObj) {
-          const totalNum =
-            typeof order.total === "number"
-              ? order.total
-              : Number(order.total) || 0;
-          dayObj.revenue += totalNum;
-        }
-      }
-    });
+    if (dayObj) {
+      const totalNum =
+        typeof order.total === "number" ? order.total : Number(order.total) || 0;
+      dayObj.revenue += totalNum;
+    }
+  });
 
-    return last7Days;
-  } catch (err) {
-    console.error("Error in getLast7DaysRevenue:", err);
-    return Array.from({ length: 7 }, (_, i) => {
-      const date = new Date();
-      date.setDate(date.getDate() - (6 - i));
-      return {
-        date: date.toISOString().split("T")[0],
-        displayDate: date.toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "short",
-        }),
-        revenue: 0,
-      };
-    });
-  }
+  return last7Days;
 }
 
 export async function getTopProducts(): Promise<DashboardProduct[]> {
   try {
-    // For now, get top products or newest products from catalog
-    const q = query(collection(db, "products"), limit(3));
-    const snap = await getDocs(q);
-    return snap.docs.map((doc) => ({
+    const snap = await getDocs(collection(db, "products"));
+    const all = snap.docs.map((doc) => ({
       id: doc.id,
       ...(doc.data() as DocumentData),
     })) as DashboardProduct[];
+
+    all.sort((a, b) => {
+      if (Boolean(a.featured) !== Boolean(b.featured)) {
+        return a.featured ? -1 : 1;
+      }
+      return getMillis(b.createdAt) - getMillis(a.createdAt);
+    });
+
+    return all.slice(0, 3);
   } catch (err) {
     console.warn("getTopProducts failed:", err);
     return [];

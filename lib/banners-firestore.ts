@@ -22,6 +22,7 @@ export type Banner = {
   startDate: string;     // ISO string
   endDate: string;       // ISO string
   active: boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   createdAt: any;
 };
 
@@ -55,8 +56,9 @@ export async function deleteBanner(id: string): Promise<void> {
 export function listenBanners(callback: (banners: Banner[]) => void): () => void {
   const colRef = collection(db, "banners");
   const q = query(colRef, orderBy("createdAt", "desc"));
+  let fallbackUnsub: (() => void) | null = null;
 
-  return onSnapshot(
+  const unsubscribe = onSnapshot(
     q,
     (snapshot) => {
       const banners: Banner[] = snapshot.docs.map((docSnap) => {
@@ -80,25 +82,37 @@ export function listenBanners(callback: (banners: Banner[]) => void): () => void
     (error) => {
       console.warn("Retrying listenBanners without orderBy due to index or permission:", error);
       const fallbackQuery = query(colRef);
-      return onSnapshot(fallbackQuery, (snapshot) => {
-        const banners: Banner[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            text: d.text || "",
-            buttonText: d.buttonText || "",
-            link: d.link || "",
-            bgColor: d.bgColor || "#C9A96E",
-            textColor: d.textColor || "#FFFFFF",
-            position: (d.position as "top" | "hero") || "top",
-            startDate: d.startDate || "",
-            endDate: d.endDate || "",
-            active: typeof d.active === "boolean" ? d.active : true,
-            createdAt: d.createdAt,
-          };
-        });
-        callback(banners);
-      });
+      fallbackUnsub = onSnapshot(
+        fallbackQuery,
+        (snapshot) => {
+          const banners: Banner[] = snapshot.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              text: d.text || "",
+              buttonText: d.buttonText || "",
+              link: d.link || "",
+              bgColor: d.bgColor || "#C9A96E",
+              textColor: d.textColor || "#FFFFFF",
+              position: (d.position as "top" | "hero") || "top",
+              startDate: d.startDate || "",
+              endDate: d.endDate || "",
+              active: typeof d.active === "boolean" ? d.active : true,
+              createdAt: d.createdAt,
+            };
+          });
+          callback(banners);
+        },
+        (fallbackErr) => {
+          console.error("listenBanners fallback failed:", fallbackErr);
+          callback([]);
+        }
+      );
     }
   );
+
+  return () => {
+    unsubscribe();
+    if (fallbackUnsub) fallbackUnsub();
+  };
 }

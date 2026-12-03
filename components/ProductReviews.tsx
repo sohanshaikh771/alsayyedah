@@ -6,12 +6,11 @@ import { listenReviewsByProduct, Review } from "@/lib/reviews-firestore";
 
 interface ProductReviewsProps {
   productId: string;
-  productSlug: string;
+  productSlug?: string;
 }
 
 export default function ProductReviews({
   productId,
-  productSlug,
 }: ProductReviewsProps) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

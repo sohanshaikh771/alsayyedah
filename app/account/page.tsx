@@ -29,7 +29,7 @@ import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
 import toast from "react-hot-toast";
 import { OrderItem } from "@/lib/orders-firestore";
-import { getUserCoupons, generateWelcomeCoupon, Coupon } from "@/lib/coupons-firestore";
+import { getUserCoupons, generateWelcomeCoupon, getTodayIST, Coupon } from "@/lib/coupons-firestore";
 import {
   Address,
   INDIAN_STATES,
@@ -46,6 +46,10 @@ interface OrderData {
   userId?: string | null;
   status?: "PENDING" | "CONFIRMED" | "SHIPPED" | "DELIVERED" | "CANCELLED" | string;
   total?: number;
+  coupon?: {
+    code: string;
+    discount: number;
+  } | null;
   items?: OrderItem[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   createdAt?: any;
@@ -179,6 +183,20 @@ function AccountContent() {
   });
   const [modalErrors, setModalErrors] = useState<Record<string, string>>({});
   const [savingAddress, setSavingAddress] = useState(false);
+  const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
+  const [deletingAddress, setDeletingAddress] = useState(false);
+
+  useEffect(() => {
+    if (!addressToDelete && !showLogoutConfirm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (addressToDelete && !deletingAddress) setAddressToDelete(null);
+        if (showLogoutConfirm) setShowLogoutConfirm(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [addressToDelete, deletingAddress, showLogoutConfirm]);
 
   // Fetch real-time orders for current user
   useEffect(() => {
@@ -282,7 +300,7 @@ function AccountContent() {
         if (!isMounted) return;
 
         // Sort: active ones first, then descending by createdAt
-        const todayStr = new Date().toISOString().split("T")[0];
+        const todayStr = getTodayIST();
         list.sort((a, b) => {
           const aExpired = Boolean(a.validTill && a.validTill < todayStr);
           const bExpired = Boolean(b.validTill && b.validTill < todayStr);
@@ -330,7 +348,7 @@ function AccountContent() {
           return;
         }
 
-        const todayStr = new Date().toISOString().split("T")[0];
+        const todayStr = getTodayIST();
         list.sort((a, b) => {
           const aExpired = Boolean(a.validTill && a.validTill < todayStr);
           const bExpired = Boolean(b.validTill && b.validTill < todayStr);
@@ -359,7 +377,7 @@ function AccountContent() {
       isMounted = false;
       unsubscribe();
     };
-  }, [user, activeTab]);
+  }, [user]);
 
   // Copy coupon handler
   const handleCopyCoupon = async (code: string) => {
@@ -524,14 +542,18 @@ function AccountContent() {
     }
   };
 
-  const handleDeleteAddress = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this address?")) return;
+  const handleConfirmDeleteAddress = async () => {
+    if (!addressToDelete) return;
     try {
-      await deleteAddress(id);
+      setDeletingAddress(true);
+      await deleteAddress(addressToDelete.id);
+      setAddressToDelete(null);
       toast("Address deleted", { icon: "🗑️", id: "address" });
     } catch (err) {
       console.error("Error deleting address:", err);
       toast.error("Failed to delete address.", { id: "address" });
+    } finally {
+      setDeletingAddress(false);
     }
   };
 
@@ -889,34 +911,46 @@ function AccountContent() {
                           {/* Items Preview */}
                           {order.items && order.items.length > 0 && (
                             <div className="py-4 space-y-3">
-                              {order.items.map((item, idx) => (
-                                <div key={idx} className="flex items-center gap-3">
-                                  {item.image ? (
-                                    <img
-                                      src={item.image}
-                                      alt={item.name}
-                                      className="w-12 h-12 object-cover rounded-md border border-sand shrink-0 bg-white"
-                                    />
-                                  ) : (
-                                    <div className="w-12 h-12 rounded-md bg-beige/60 border border-sand flex items-center justify-center text-taupe/50 shrink-0">
-                                      <Package className="w-5 h-5" />
+                              {order.items.map((item, idx) => {
+                                const itemHref = item.slug
+                                  ? `/product/${item.slug}`
+                                  : `/account/orders/${order.id}`;
+
+                                return (
+                                  <div key={idx} className="flex items-center gap-3">
+                                    <Link href={itemHref} className="shrink-0 block">
+                                      {item.image ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={item.image}
+                                          alt={item.name}
+                                          className="w-12 h-12 object-cover rounded-md border border-sand bg-white hover:opacity-90 transition"
+                                        />
+                                      ) : (
+                                        <div className="w-12 h-12 rounded-md bg-beige/60 border border-sand flex items-center justify-center text-taupe/50">
+                                          <Package className="w-5 h-5" />
+                                        </div>
+                                      )}
+                                    </Link>
+                                    <div className="min-w-0 flex-1">
+                                      <Link
+                                        href={itemHref}
+                                        className="text-sm font-medium text-taupe hover:text-gold transition-colors truncate block"
+                                      >
+                                        {item.name}
+                                      </Link>
+                                      <p className="text-xs text-taupe/60 mt-0.5">
+                                        Qty: {item.qty}
+                                        {item.size ? ` • Size: ${item.size}` : ""}
+                                        {item.color ? ` • Color: ${item.color}` : ""}
+                                      </p>
                                     </div>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-medium text-taupe truncate">
-                                      {item.name}
-                                    </p>
-                                    <p className="text-xs text-taupe/60 mt-0.5">
-                                      Qty: {item.qty}
-                                      {item.size ? ` • Size: ${item.size}` : ""}
-                                      {item.color ? ` • Color: ${item.color}` : ""}
-                                    </p>
+                                    <span className="text-xs font-medium text-taupe whitespace-nowrap">
+                                      ₹{(item.price * item.qty).toLocaleString("en-IN")}
+                                    </span>
                                   </div>
-                                  <span className="text-xs font-medium text-taupe whitespace-nowrap">
-                                    ₹{(item.price * item.qty).toLocaleString("en-IN")}
-                                  </span>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
 
@@ -924,9 +958,16 @@ function AccountContent() {
                           <div className="flex items-center justify-between pt-4 border-t border-sand/60">
                             <div>
                               <span className="text-xs text-taupe/60 block">Total Amount</span>
-                              <span className="font-serif text-lg font-medium text-taupe">
-                                ₹{Number(order.total || 0).toLocaleString("en-IN")}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-serif text-lg font-medium text-taupe">
+                                  ₹{Number(order.total || 0).toLocaleString("en-IN")}
+                                </span>
+                                {order.coupon && order.coupon.discount > 0 && (
+                                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    {order.coupon.code} (-₹{order.coupon.discount})
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <Link
@@ -1052,7 +1093,7 @@ function AccountContent() {
 
                           <button
                             type="button"
-                            onClick={() => handleDeleteAddress(addr.id)}
+                            onClick={() => setAddressToDelete(addr)}
                             className="text-sm font-medium text-rose-700 hover:text-rose-900 transition-colors flex items-center gap-1 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1129,7 +1170,7 @@ function AccountContent() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     {rewards.map((coupon) => {
-                      const todayStr = new Date().toISOString().split("T")[0];
+                      const todayStr = getTodayIST();
                       const isExpired = Boolean(
                         coupon.validTill && coupon.validTill < todayStr
                       );
@@ -1472,6 +1513,74 @@ function AccountContent() {
                   className="flex-1 bg-taupe text-cream py-3 rounded-md hover:bg-red-600 transition font-medium text-sm cursor-pointer"
                 >
                   Yes, Logout
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Address Confirmation Modal */}
+      <AnimatePresence>
+        {addressToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
+            onClick={() => {
+              if (!deletingAddress) setAddressToDelete(null);
+            }}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-address-title"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-cream border border-sand rounded-xl shadow-2xl p-6 w-full max-w-sm"
+            >
+              <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+              </div>
+              <h3
+                id="delete-address-title"
+                className="font-serif text-2xl text-taupe text-center"
+              >
+                Delete Address?
+              </h3>
+              <p className="text-taupe/70 text-sm text-center mt-2 leading-relaxed">
+                Remove saved delivery address for{" "}
+                <span className="font-medium text-taupe">
+                  {addressToDelete.fullName}
+                </span>
+                ?
+              </p>
+              <div className="flex gap-3 mt-6">
+                <button
+                  type="button"
+                  disabled={deletingAddress}
+                  onClick={() => setAddressToDelete(null)}
+                  className="flex-1 min-h-[44px] border-2 border-sand text-taupe py-2.5 rounded-md hover:bg-beige transition font-medium text-sm cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAddress}
+                  onClick={handleConfirmDeleteAddress}
+                  className="flex-1 min-h-[44px] bg-rose-600 text-white py-2.5 rounded-md hover:bg-rose-700 transition font-medium text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {deletingAddress ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <span>Yes, Delete</span>
+                  )}
                 </button>
               </div>
             </motion.div>

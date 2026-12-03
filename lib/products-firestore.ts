@@ -1,10 +1,13 @@
 import {
   collection,
+  doc,
+  getDoc,
   getDocs,
   query,
   where,
   orderBy,
   DocumentData,
+  DocumentSnapshot,
   QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "./firebase";
@@ -25,8 +28,10 @@ export type Product = {
   featured?: boolean;
 };
 
-function mapDocToProduct(doc: QueryDocumentSnapshot<DocumentData>): Product {
-  const data = doc.data();
+function mapDocToProduct(
+  docSnap: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>
+): Product {
+  const data = docSnap.data() || {};
   const images = Array.isArray(data.images)
     ? data.images
     : data.image
@@ -34,7 +39,7 @@ function mapDocToProduct(doc: QueryDocumentSnapshot<DocumentData>): Product {
     : [];
 
   return {
-    id: doc.id,
+    id: docSnap.id,
     name: data.name || "",
     slug: data.slug || "",
     category: data.category || "abaya",
@@ -51,6 +56,13 @@ function mapDocToProduct(doc: QueryDocumentSnapshot<DocumentData>): Product {
     stock: typeof data.stock === "number" ? data.stock : Number(data.stock) || 0,
     featured: Boolean(data.featured),
   };
+}
+
+export async function getProductById(productId: string): Promise<Product | null> {
+  if (!productId) return null;
+  const snap = await getDoc(doc(db, "products", productId));
+  if (!snap.exists()) return null;
+  return mapDocToProduct(snap);
 }
 
 export async function getAllProducts(): Promise<Product[]> {

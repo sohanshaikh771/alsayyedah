@@ -5,6 +5,7 @@ import BannerStrip from "@/components/BannerStrip";
 import ScrollProgress from "@/components/ScrollProgress";
 import BackToTop from "@/components/BackToTop";
 import WhatsAppButton from "@/components/WhatsAppButton";
+import CartDrawer from "@/components/CartDrawer";
 import PageTransition from "@/components/PageTransition";
 import { Toaster } from "react-hot-toast";
 import { GoogleAnalytics } from "@next/third-parties/google";
@@ -104,15 +105,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} overflow-x-hidden max-w-full`}>
+    <html lang="en" className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} overflow-x-clip max-w-full`}>
       <body
-        className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} bg-cream text-taupe font-sans antialiased min-h-screen flex flex-col overflow-x-hidden w-full max-w-full relative`}
+        className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} bg-cream text-taupe font-sans antialiased min-h-screen flex flex-col overflow-x-clip w-full max-w-full relative`}
       >
         <AuthProvider>
-          <div className="w-full max-w-full overflow-x-hidden flex-1 flex flex-col">
+          <div className="w-full max-w-full overflow-x-clip flex-1 flex flex-col">
             <ScrollProgress />
             <BannerStrip />
             <PageTransition>{children}</PageTransition>
+            <CartDrawer />
             <BackToTop />
             <WhatsAppButton />
           </div>

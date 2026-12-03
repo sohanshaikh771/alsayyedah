@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  getSiteContent,
+  getSiteContentOrThrow,
   updateSiteContent,
   defaultContent,
   SiteContent,
@@ -14,16 +14,20 @@ import ImageUploader from "@/components/ImageUploader";
 export default function AdminContentPage() {
   const [content, setContent] = useState<SiteContent>(defaultContent);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [saved, setSaved] = useState<boolean>(false);
 
   useEffect(() => {
     async function loadContent() {
       try {
-        const data = await getSiteContent();
+        const data = await getSiteContentOrThrow();
         setContent(data);
+        setLoadFailed(false);
       } catch (err) {
         console.error("Failed to load site content:", err);
+        setLoadFailed(true);
+        toast.error("Failed to load existing site content — saving disabled.");
       } finally {
         setLoading(false);
       }
@@ -33,7 +37,7 @@ export default function AdminContentPage() {
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (saving) return;
+    if (saving || loadFailed) return;
 
     setSaving(true);
     try {

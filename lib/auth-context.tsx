@@ -37,6 +37,7 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const inFlightSyncMap = new Map<string, Promise<string | null>>();
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -47,59 +48,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   const syncUserDoc = async (currentUser: User): Promise<string | null> => {
-    try {
-      const userDocRef = doc(db, "users", currentUser.uid);
-      const docSnap = await getDoc(userDocRef);
-
-      let couponCode: string | null = null;
-      let finalData: DocumentData = {};
-
-      if (!docSnap.exists()) {
-        // 1. First time user profile creation
-        const newUserData = {
-          name: currentUser.displayName || "",
-          email: currentUser.email || "",
-          role: "CUSTOMER",
-          createdAt: serverTimestamp(),
-        };
-        await setDoc(userDocRef, newUserData, { merge: true });
-        setRole("CUSTOMER");
-
-        // 2. Generate 10% Welcome Coupon
-        couponCode = await generateWelcomeCoupon(currentUser.uid);
-        finalData = {
-          ...newUserData,
-          welcomeCouponCode: couponCode,
-          hasReceivedWelcomeCoupon: true,
-        };
-      } else {
-        finalData = docSnap.data() || {};
-        const userRole = finalData.role || "CUSTOMER";
-        setRole(userRole);
-
-        // Check if existing user has already received welcome coupon
-        if (!finalData.welcomeCouponCode) {
-          couponCode = await generateWelcomeCoupon(currentUser.uid);
-          finalData.welcomeCouponCode = couponCode;
-          finalData.hasReceivedWelcomeCoupon = true;
-        } else {
-          couponCode = finalData.welcomeCouponCode;
-        }
-      }
-
-      setUserData(finalData);
-      setUser(currentUser);
-      setWelcomeCoupon(couponCode || finalData.welcomeCouponCode || null);
-      setWelcomeCouponCode(finalData.welcomeCouponCode || null);
-
-      return couponCode || finalData.welcomeCouponCode || null;
-    } catch (error) {
-      console.error("Error fetching/creating user document in Firestore:", error);
-      setRole("CUSTOMER");
-      setUser(currentUser);
-      setUserData(null);
-      return null;
+    const existingSync = inFlightSyncMap.get(currentUser.uid);
+    if (existingSync) {
+      return existingSync;
     }
+
+    const syncPromise = (async (): Promise<string | null> => {
+      try {
+        const userDocRef = doc(db, "users", currentUser.uid);
+        const docSnap = await getDoc(userDocRef);
+
+        let couponCode: string | null = null;
+        let finalData: DocumentData = {};
+
+        if (!docSnap.exists()) {
+          const newUserData = {
+            name: currentUser.displayName || "",
+            email: currentUser.email || "",
+            role: "CUSTOMER",
+            createdAt: serverTimestamp(),
+          };
+          await setDoc(userDocRef, newUserData, { merge: true });
+          setRole("CUSTOMER");
+
+          couponCode = await generateWelcomeCoupon(currentUser.uid);
+          finalData = {
+            ...newUserData,
+            welcomeCouponCode: couponCode,
+            hasReceivedWelcomeCoupon: true,
+          };
+        } else {
+          finalData = docSnap.data() || {};
+          const userRole = finalData.role || "CUSTOMER";
+          setRole(userRole);
+
+          if (!finalData.welcomeCouponCode) {
+            couponCode = await generateWelcomeCoupon(currentUser.uid);
+            finalData.welcomeCouponCode = couponCode;
+            finalData.hasReceivedWelcomeCoupon = true;
+          } else {
+            couponCode = finalData.welcomeCouponCode;
+          }
+        }
+
+        setUserData(finalData);
+        setUser(currentUser);
+        setWelcomeCoupon(couponCode || finalData.welcomeCouponCode || null);
+        setWelcomeCouponCode(finalData.welcomeCouponCode || null);
+
+        return couponCode || finalData.welcomeCouponCode || null;
+      } catch (error) {
+        console.error("Error fetching/creating user document in Firestore:", error);
+        setRole((prev) => prev || "CUSTOMER");
+        setUser(currentUser);
+        return null;
+      } finally {
+        inFlightSyncMap.delete(currentUser.uid);
+      }
+    })();
+
+    inFlightSyncMap.set(currentUser.uid, syncPromise);
+    return syncPromise;
   };
 
   useEffect(() => {

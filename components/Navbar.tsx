@@ -1,15 +1,29 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingBag, Heart, Menu, X, User } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
 import { getActiveCategories } from "@/lib/categories-firestore";
+import {
+  defaultSettings,
+  listenStoreSettings,
+  StoreSettings,
+} from "@/lib/settings-firestore";
 import SearchBar from "./SearchBar";
+
+function NavQuerySync({ onQueryChange }: { onQueryChange: (q: string) => void }) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    const qs = searchParams.toString();
+    onQueryChange(qs ? `?${qs}` : "");
+  }, [searchParams, onQueryChange]);
+  return null;
+}
 
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -27,15 +41,20 @@ export default function Navbar() {
   const pathname = usePathname();
   const [currentQuery, setCurrentQuery] = useState("");
   const [dynamicCategories, setDynamicCategories] = useState<{ label: string; href: string }[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
 
   const { user, role } = useAuth();
   const totalItems = useCart((s) => s.totalItems());
+  const openCart = useCart((s) => s.openCart);
   const totalWishlistItems = useWishlist((s) => s.totalItems());
 
   const isAdmin = role === "ADMIN" || (user as { role?: string } | null)?.role === "ADMIN";
+  const storeName = settings.storeName || "ALSayyedah";
 
   useEffect(() => {
     setMounted(true);
+    const unsubSettings = listenStoreSettings((data) => setSettings(data));
+    return () => unsubSettings();
   }, []);
 
   // Fetch dynamic categories from Firestore
@@ -59,7 +78,7 @@ export default function Navbar() {
     };
   }, []);
 
-  // Update query on navigation
+  // Sync fallback query on initial mount/pathname transitions
   useEffect(() => {
     if (typeof window !== "undefined") {
       setCurrentQuery(window.location.search);
@@ -103,13 +122,17 @@ export default function Navbar() {
     { label: "About", href: "/about" },
   ];
 
+  const currentParams = new URLSearchParams(currentQuery);
+  const activeCategorySlug = (currentParams.get("c") || "").toLowerCase();
+
   const isLinkActive = (href: string) => {
     if (href.includes("?")) {
       const [path, query] = href.split("?");
-      return pathname === path && currentQuery.includes(query);
+      const targetSlug = new URLSearchParams(query).get("c")?.toLowerCase() || "";
+      return pathname === path && activeCategorySlug === targetSlug;
     }
     if (href === "/shop") {
-      return pathname === "/shop" && (!currentQuery || !currentQuery.includes("c="));
+      return pathname === "/shop" && !activeCategorySlug;
     }
     return pathname === href;
   };
@@ -120,6 +143,9 @@ export default function Navbar() {
         scrolled ? "shadow-md border-sand/80" : ""
       }`}
     >
+      <Suspense fallback={null}>
+        <NavQuerySync onQueryChange={setCurrentQuery} />
+      </Suspense>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* 1. Left: Brand Logo with vertical gold divider */}
@@ -127,10 +153,10 @@ export default function Navbar() {
             <Link
               href="/"
               className="flex items-center group select-none whitespace-nowrap"
-              title="ALSayyedah Home"
+              title={`${storeName} Home`}
             >
               <span className="font-italiana text-xl sm:text-2xl md:text-3xl lg:text-4xl text-taupe tracking-[0.08em] md:tracking-[0.12em] group-hover:text-gold transition-colors duration-300 leading-none">
-                ALSayyedah
+                {storeName}
               </span>
               <span
                 className="w-px h-5 md:h-6 bg-gold/30 mx-2 md:mx-2.5 self-center"
@@ -173,17 +199,17 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* 3. Right: Icons & Actions (gap-3 lg:gap-4, items-center) */}
-          <div className="flex-shrink-0 flex items-center gap-3 lg:gap-4">
+          {/* 3. Right: Icons & Actions (gap-1.5 on mobile for breathing room, gap-3 lg:gap-4 on tablet/desktop) */}
+          <div className="flex-shrink-0 flex items-center gap-1.5 sm:gap-3 lg:gap-4">
             {/* Search Icon */}
             <div className="flex items-center">
               <SearchBar />
             </div>
 
-            {/* Wishlist Icon */}
+            {/* Wishlist Icon (shown in mobile menu below sm so header stays uncluttered) */}
             <Link
               href="/wishlist"
-              className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
+              className="hidden sm:flex relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group items-center justify-center"
               aria-label="Wishlist"
               title="Wishlist"
             >
@@ -195,20 +221,37 @@ export default function Navbar() {
               )}
             </Link>
 
-            {/* Cart Icon */}
-            <Link
-              href="/cart"
-              className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
-              aria-label="Shopping Cart"
-              title="Shopping Cart"
-            >
-              <ShoppingBag className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
-              {itemCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-gold text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs pointer-events-none leading-none">
-                  {itemCount}
-                </span>
-              )}
-            </Link>
+            {/* Cart Icon (opens Cart Drawer except on cart/checkout pages) */}
+            {pathname === "/cart" || pathname === "/checkout" ? (
+              <Link
+                href="/cart"
+                className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center"
+                aria-label="Shopping Cart"
+                title="Shopping Cart"
+              >
+                <ShoppingBag className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
+                {itemCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-gold text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs pointer-events-none leading-none">
+                    {itemCount}
+                  </span>
+                )}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openCart}
+                className="relative p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 group flex items-center justify-center cursor-pointer"
+                aria-label="Open shopping bag"
+                title="Open shopping bag"
+              >
+                <ShoppingBag className="w-5 h-5 text-taupe group-hover:text-gold transition-transform hover:scale-110 duration-200" />
+                {itemCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-gold text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs pointer-events-none leading-none">
+                    {itemCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* User / Admin section: Desktop */}
             <div className="hidden md:flex items-center gap-3">
@@ -250,7 +293,8 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 focus:outline-none cursor-pointer flex items-center justify-center"
+                aria-expanded={mobileMenuOpen}
+                className="p-2 min-w-[40px] min-h-[40px] hover:bg-beige rounded-full text-taupe hover:text-gold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold cursor-pointer flex items-center justify-center"
                 aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               >
                 {mobileMenuOpen ? (

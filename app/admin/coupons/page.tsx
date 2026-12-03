@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Plus, Copy, Check, Trash2, Pencil, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import ConfirmModal from "@/components/ConfirmModal";
 import {
   listenCoupons,
   createCoupon,
@@ -63,6 +64,8 @@ export default function AdminCouponsPage() {
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [couponToDelete, setCouponToDelete] = useState<Coupon | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
     const unsubscribe = listenCoupons((data) => {
@@ -109,14 +112,18 @@ export default function AdminCouponsPage() {
     }, 2000);
   };
 
-  const handleDelete = async (id: string, code: string) => {
-    if (!confirm(`Are you sure you want to delete coupon "${code}"?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!couponToDelete) return;
     try {
-      await deleteCoupon(id);
+      setDeleting(true);
+      await deleteCoupon(couponToDelete.id);
+      setCouponToDelete(null);
       toast.success("Coupon deleted", { id: "admin-coupon" });
     } catch (err) {
       console.error("Failed to delete coupon:", err);
       toast.error("Failed to delete coupon. Please try again.", { id: "admin-coupon" });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -189,7 +196,10 @@ export default function AdminCouponsPage() {
       setShowModal(false);
     } catch (err) {
       console.error("Failed to save coupon:", err);
-      const msg = "Failed to save coupon. Please try again.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to save coupon. Please try again.";
       setError(msg);
       toast.error(msg, { id: "admin-coupon" });
     } finally {
@@ -299,7 +309,7 @@ export default function AdminCouponsPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleDelete(coupon.id, coupon.code)}
+                      onClick={() => setCouponToDelete(coupon)}
                       className="p-1.5 text-red-600 hover:text-red-700 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                       title="Delete coupon"
                       aria-label="Delete coupon"
@@ -569,6 +579,16 @@ export default function AdminCouponsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(couponToDelete)}
+        title={`Delete Coupon "${couponToDelete?.code || ""}"?`}
+        description="Are you sure you want to delete this coupon code? Customers will no longer be able to apply it."
+        confirmLabel="Yes, Delete Coupon"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setCouponToDelete(null)}
+      />
     </div>
   );
 }

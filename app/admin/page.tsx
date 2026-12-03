@@ -109,6 +109,24 @@ function CustomChartTooltip({ active, payload }: CustomTooltipProps) {
   return null;
 }
 
+function formatPeriodTrend(
+  current: number,
+  previous: number,
+  emptyLabel: string
+): { label: string; isPositive: boolean } {
+  if (previous <= 0 && current <= 0) {
+    return { label: emptyLabel, isPositive: true };
+  }
+  if (previous <= 0 && current > 0) {
+    return { label: `${current} in last 7d`, isPositive: true };
+  }
+  const pct = Math.round(((current - previous) / previous) * 100);
+  return {
+    label: `${pct >= 0 ? "↑" : "↓"} ${Math.abs(pct)}% vs prev 7d`,
+    isPositive: pct >= 0,
+  };
+}
+
 export default function AdminDashboardPage() {
   const { user } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -116,36 +134,39 @@ export default function AdminDashboardPage() {
   const [chartData, setChartData] = useState<DayRevenue[]>([]);
   const [topProducts, setTopProducts] = useState<DashboardProduct[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    async function loadDashboardData() {
-      try {
-        setLoading(true);
+  const loadDashboardData = async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
 
-        // Fetch stats, recent orders, 7-day revenue, and top products concurrently
-        const [statsData, ordersData, revenueData, productsData] = await Promise.all([
-          getDashboardStats(),
-          getRecentOrders(),
-          getLast7DaysRevenue(),
-          getTopProducts(),
-        ]);
+      // Fetch stats, recent orders, 7-day revenue, and top products concurrently
+      const [statsData, ordersData, revenueData, productsData] = await Promise.all([
+        getDashboardStats(),
+        getRecentOrders(),
+        getLast7DaysRevenue(),
+        getTopProducts(),
+      ]);
 
-        setStats(statsData);
-        setRecentOrders(ordersData);
-        setChartData(revenueData);
-        setTopProducts(productsData);
-      } catch (err) {
-        console.error("Failed to load dashboard data:", err);
-      } finally {
-        setLoading(false);
-      }
+      setStats(statsData);
+      setRecentOrders(ordersData);
+      setChartData(revenueData);
+      setTopProducts(productsData);
+    } catch (err) {
+      console.error("Failed to load dashboard data:", err);
+      setLoadError("Could not load live analytics right now. Please retry.");
+    } finally {
+      setLoading(false);
     }
+  };
 
+  useEffect(() => {
     loadDashboardData();
   }, []);
 
@@ -169,37 +190,75 @@ export default function AdminDashboardPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <div>
+          <h1 className="font-serif text-3xl text-taupe tracking-tight">Dashboard</h1>
+          <p className="text-sm text-taupe/70 mt-1">{welcomeSubtitle}</p>
+        </div>
+        <div className="bg-cream border border-red-200 rounded-xl p-10 text-center space-y-4">
+          <p className="text-sm text-red-700 font-medium">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadDashboardData}
+            className="px-5 py-2.5 bg-taupe text-cream rounded-md text-sm font-medium hover:bg-gold transition cursor-pointer"
+          >
+            Retry Loading Analytics
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const orderTrend = formatPeriodTrend(
+    stats?.ordersLast7Days ?? 0,
+    stats?.ordersPrev7Days ?? 0,
+    "No orders in last 7d"
+  );
+  const revenueTrend = formatPeriodTrend(
+    stats?.revenueLast7Days ?? 0,
+    stats?.revenuePrev7Days ?? 0,
+    "₹0 in last 7d"
+  );
+
   const statCards = [
     {
       title: "Total Orders",
       value: (stats?.totalOrders ?? 0).toString(),
       subtext: `Pending: ${stats?.pendingOrders ?? 0}`,
-      trend: "↑ 12% from last week",
-      isPositive: true,
+      trend: orderTrend.label,
+      isPositive: orderTrend.isPositive,
       icon: ShoppingCart,
     },
     {
       title: "Products",
       value: (stats?.totalProducts ?? 0).toString(),
       subtext: "Live catalog items",
-      trend: "↑ 4% from last week",
-      isPositive: true,
+      trend:
+        (stats?.lowStockProducts ?? 0) > 0
+          ? `${stats?.lowStockProducts} low/out of stock`
+          : "All stock healthy",
+      isPositive: (stats?.lowStockProducts ?? 0) === 0,
       icon: Package,
     },
     {
       title: "Revenue",
       value: `₹${(stats?.revenue ?? 0).toLocaleString("en-IN")}`,
-      subtext: "Delivered & confirmed",
-      trend: "↑ 18% from last week",
-      isPositive: true,
+      subtext: "Active order value (excl. cancelled)",
+      trend: revenueTrend.label,
+      isPositive: revenueTrend.isPositive,
       icon: IndianRupee,
     },
     {
       title: "Customers",
       value: (stats?.totalCustomers ?? 0).toString(),
       subtext: "Registered accounts",
-      trend: "↓ 5% from last week",
-      isPositive: false,
+      trend:
+        (stats?.customersLast7Days ?? 0) > 0
+          ? `+${stats?.customersLast7Days} joined last 7d`
+          : "Steady user base",
+      isPositive: true,
       icon: Users,
     },
   ];
@@ -284,7 +343,7 @@ export default function AdminDashboardPage() {
             className="flex items-center justify-center sm:justify-start gap-2 bg-beige hover:bg-sand text-taupe px-4 py-2.5 rounded-lg text-sm font-medium transition-colors border border-sand/50 shadow-xs"
           >
             <Plus className="w-4 h-4 text-gold shrink-0" />
-            + Add Product
+            <span>Add Product</span>
           </Link>
           <Link
             href="/admin/orders"

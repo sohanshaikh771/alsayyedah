@@ -12,6 +12,7 @@ import { db } from "./firebase";
 
 export type OrderItem = {
   productId: string;
+  slug?: string;
   name: string;
   price: number;
   qty: number;

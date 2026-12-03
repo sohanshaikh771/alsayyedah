@@ -15,13 +15,18 @@ import {
   MessageCircle,
   Loader2,
   AlertTriangle,
+  X,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
 import { Order, updateOrderStatus } from "@/lib/orders-firestore";
-import { BRAND } from "@/lib/constants";
+import {
+  defaultSettings,
+  listenStoreSettings,
+  StoreSettings,
+} from "@/lib/settings-firestore";
 import toast from "react-hot-toast";
 
 const STEP_LABELS = ["Placed", "Confirmed", "Shipped", "Delivered"];
@@ -43,6 +48,26 @@ export default function OrderDetailPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [cancelling, setCancelling] = useState<boolean>(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState<boolean>(false);
+  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
+
+  useEffect(() => {
+    const unsub = listenStoreSettings((data) => {
+      setSettings(data);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!showCancelConfirm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !cancelling) {
+        setShowCancelConfirm(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCancelConfirm, cancelling]);
 
   // Auth Guard
   useEffect(() => {
@@ -84,19 +109,18 @@ export default function OrderDetailPage() {
     return () => unsubscribe();
   }, [user, orderId, router]);
 
-  const handleCancelOrder = async () => {
+  const handleConfirmCancelOrder = async () => {
     if (!order) return;
-    if (confirm("Cancel this order?")) {
-      try {
-        setCancelling(true);
-        await updateOrderStatus(order.id, "CANCELLED");
-        toast.success("Order cancelled", { id: "order-cancel" });
-      } catch (err) {
-        console.error("Failed to cancel order:", err);
-        toast.error("Failed to cancel order. Please try again.", { id: "order-cancel" });
-      } finally {
-        setCancelling(false);
-      }
+    try {
+      setCancelling(true);
+      await updateOrderStatus(order.id, "CANCELLED");
+      setShowCancelConfirm(false);
+      toast.success("Order cancelled", { id: "order-cancel" });
+    } catch (err) {
+      console.error("Failed to cancel order:", err);
+      toast.error("Failed to cancel order. Please try again.", { id: "order-cancel" });
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -198,7 +222,17 @@ export default function OrderDetailPage() {
     (sum, item) => sum + (item.price || 0) * (item.qty || 1),
     0
   );
-  const subtotal = itemsSubtotal > 0 ? itemsSubtotal : (order.total || 0);
+  const subtotal =
+    typeof order.subtotal === "number"
+      ? order.subtotal
+      : itemsSubtotal > 0
+      ? itemsSubtotal
+      : order.total || 0;
+  const couponDiscount =
+    order.coupon?.discount && order.coupon.discount > 0
+      ? order.coupon.discount
+      : 0;
+  const couponCode = order.coupon?.code || "";
   const isFreeShipping =
     typeof order.shipping === "number"
       ? order.shipping === 0
@@ -216,12 +250,17 @@ export default function OrderDetailPage() {
       : isCOD
       ? 49
       : 0;
-  const totalAmount = order.total || subtotal + shippingFee + codFee;
+  const totalAmount =
+    typeof order.total === "number"
+      ? order.total
+      : Math.max(0, subtotal - couponDiscount + shippingFee + codFee);
 
+  const waNumber = (settings.whatsappNumber || "919925837795").replace(/[^0-9]/g, "");
+  const storeName = settings.storeName || "ALSayyedah";
   const whatsappMessage = encodeURIComponent(
-    `Hi ${BRAND.name}, I need help with my order #ALS${shortId}`
+    `Hi ${storeName}, I need help with my order #ALS${shortId}`
   );
-  const whatsappUrl = `https://wa.me/${BRAND.whatsapp}?text=${whatsappMessage}`;
+  const whatsappUrl = `https://wa.me/${waNumber}?text=${whatsappMessage}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
@@ -318,7 +357,7 @@ export default function OrderDetailPage() {
           </h2>
           <div className="space-y-3">
             {items.map((item, idx) => {
-              const productUrl = `/product/${item.productId}`;
+              const productUrl = item.slug ? `/product/${item.slug}` : "/shop";
 
               return (
                 <div
@@ -326,18 +365,20 @@ export default function OrderDetailPage() {
                   className="bg-beige p-4 rounded-md flex gap-4 items-center border border-sand/40"
                 >
                   {/* Thumbnail */}
-                  {item.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-16 h-20 object-cover rounded bg-sand flex-shrink-0"
-                    />
-                  ) : (
-                    <div className="w-16 h-20 rounded bg-sand/60 flex items-center justify-center text-xs text-taupe/50 flex-shrink-0">
-                      No Img
-                    </div>
-                  )}
+                  <Link href={productUrl} className="flex-shrink-0 block">
+                    {item.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-16 h-20 object-cover rounded bg-sand hover:opacity-90 transition"
+                      />
+                    ) : (
+                      <div className="w-16 h-20 rounded bg-sand/60 flex items-center justify-center text-xs text-taupe/50">
+                        No Img
+                      </div>
+                    )}
+                  </Link>
 
                   {/* Details */}
                   <div className="flex-1 min-w-0">
@@ -417,6 +458,13 @@ export default function OrderDetailPage() {
               </span>
             </div>
 
+            {couponDiscount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-medium">
+                <span>Coupon ({couponCode})</span>
+                <span>-₹{couponDiscount.toLocaleString("en-IN")}</span>
+              </div>
+            )}
+
             <div className="flex justify-between items-center">
               <span>Shipping</span>
               <span
@@ -431,7 +479,9 @@ export default function OrderDetailPage() {
             {isCOD && (
               <div className="flex justify-between">
                 <span>COD Charges</span>
-                <span className="font-medium text-taupe">₹{codFee}</span>
+                <span className={codFee === 0 ? "font-medium text-emerald-700" : "font-medium text-taupe"}>
+                  {codFee === 0 ? "FREE" : `₹${codFee}`}
+                </span>
               </div>
             )}
 
@@ -468,7 +518,7 @@ export default function OrderDetailPage() {
             <button
               type="button"
               disabled={cancelling}
-              onClick={handleCancelOrder}
+              onClick={() => setShowCancelConfirm(true)}
               className="w-full sm:w-auto min-h-[44px] justify-center border border-red-300 text-red-600 px-6 py-3 rounded-md hover:bg-red-50 transition font-medium text-sm disabled:opacity-50 cursor-pointer"
             >
               {cancelling ? "Cancelling..." : "Cancel Order"}
@@ -476,6 +526,77 @@ export default function OrderDetailPage() {
           )}
         </div>
       </main>
+
+      {/* Cancel Order Confirmation Modal */}
+      {showCancelConfirm && status === "PENDING" && (
+        <div
+          className="fixed inset-0 z-50 bg-taupe/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!cancelling) setShowCancelConfirm(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-order-title"
+            className="bg-cream border border-sand rounded-xl max-w-md w-full p-6 shadow-xl text-left relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => setShowCancelConfirm(false)}
+              aria-label="Close cancel confirmation"
+              className="absolute top-4 right-4 p-1.5 rounded-full text-taupe/60 hover:text-taupe hover:bg-sand/40 transition cursor-pointer disabled:opacity-50"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="pr-4">
+                <h3
+                  id="cancel-order-title"
+                  className="font-serif text-xl text-taupe font-medium"
+                >
+                  Cancel Order #ALS{shortId}?
+                </h3>
+                <p className="text-sm text-taupe/75 mt-1.5 leading-relaxed">
+                  Are you sure you want to cancel this order? Once cancelled, your order will not be dispatched.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setShowCancelConfirm(false)}
+                className="min-h-[44px] px-5 py-2.5 rounded-md border border-sand text-taupe hover:bg-beige transition text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Keep Order
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleConfirmCancelOrder}
+                className="min-h-[44px] px-5 py-2.5 rounded-md bg-red-600 text-white hover:bg-red-700 transition text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {cancelling ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <span>Yes, Cancel Order</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

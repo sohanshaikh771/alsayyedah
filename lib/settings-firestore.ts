@@ -27,19 +27,38 @@ export const defaultSettings: StoreSettings = {
   codCharge: 49,
 };
 
+function sanitizeSettings(raw: Record<string, unknown>): StoreSettings {
+  const freeShip =
+    typeof raw.freeShippingAbove === "number" && raw.freeShippingAbove >= 0
+      ? raw.freeShippingAbove
+      : defaultSettings.freeShippingAbove;
+  const shipCharge =
+    typeof raw.shippingCharge === "number" && raw.shippingCharge >= 0
+      ? raw.shippingCharge
+      : defaultSettings.shippingCharge;
+  const cod =
+    typeof raw.codCharge === "number" && raw.codCharge >= 0
+      ? raw.codCharge
+      : defaultSettings.codCharge;
+
+  return {
+    ...defaultSettings,
+    ...raw,
+    freeShippingAbove: freeShip,
+    shippingCharge: shipCharge,
+    codCharge: cod,
+  } as StoreSettings;
+}
+
+export async function getStoreSettingsOrThrow(): Promise<StoreSettings> {
+  const snap = await getDoc(doc(db, "settings", "store"));
+  if (!snap.exists()) return defaultSettings;
+  return sanitizeSettings(snap.data() as Record<string, unknown>);
+}
+
 export async function getStoreSettings(): Promise<StoreSettings> {
   try {
-    const snap = await getDoc(doc(db, "settings", "store"));
-    if (!snap.exists()) return defaultSettings;
-    const raw = snap.data();
-    return {
-      ...defaultSettings,
-      ...raw,
-      freeShippingAbove:
-        typeof raw.freeShippingAbove === "number" && raw.freeShippingAbove > 0
-          ? raw.freeShippingAbove
-          : defaultSettings.freeShippingAbove,
-    } as StoreSettings;
+    return await getStoreSettingsOrThrow();
   } catch (err) {
     console.error("Failed to fetch settings:", err);
     return defaultSettings;
@@ -55,16 +74,7 @@ export function listenStoreSettings(callback: (settings: StoreSettings) => void)
           callback(defaultSettings);
           return;
         }
-        const raw = snap.data();
-        const data = {
-          ...defaultSettings,
-          ...raw,
-          freeShippingAbove:
-            typeof raw.freeShippingAbove === "number" && raw.freeShippingAbove > 0
-              ? raw.freeShippingAbove
-              : defaultSettings.freeShippingAbove,
-        };
-        callback(data as StoreSettings);
+        callback(sanitizeSettings(snap.data() as Record<string, unknown>));
       },
       (err) => {
         console.error("Error listening to store settings:", err);

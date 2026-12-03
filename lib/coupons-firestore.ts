@@ -22,8 +22,8 @@ export type Coupon = {
   minOrder: number; // minimum order amount
   maxUses: number; // 0 = unlimited
   usedCount: number;
-  validFrom: string; // ISO date
-  validTill: string; // ISO date
+  validFrom: string; // ISO date YYYY-MM-DD (IST)
+  validTill: string; // ISO date YYYY-MM-DD (IST)
   active: boolean;
   isWelcomeCoupon?: boolean;
   userId?: string;
@@ -31,11 +31,30 @@ export type Coupon = {
   createdAt: any;
 };
 
+export function getTodayIST(): string {
+  try {
+    return new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Kolkata",
+    });
+  } catch {
+    return new Date().toISOString().split("T")[0];
+  }
+}
+
 export async function createCoupon(
   data: Omit<Coupon, "id" | "createdAt" | "usedCount">
 ) {
+  const codeUpper = data.code.toUpperCase().trim();
+  const existing = await getDocs(
+    query(collection(db, "coupons"), where("code", "==", codeUpper))
+  );
+  if (!existing.empty) {
+    throw new Error(`Coupon code "${codeUpper}" already exists`);
+  }
+
   return await addDoc(collection(db, "coupons"), {
     ...data,
+    code: codeUpper,
     usedCount: 0,
     createdAt: serverTimestamp(),
   });
@@ -58,17 +77,33 @@ export function listenCoupons(callback: (coupons: Coupon[]) => void) {
 }
 
 /**
- * Generates a unique 10% Off Welcome Coupon for a new user,
+ * Generates a unique 10% Off Welcome Coupon for a new user if they don't already have one,
  * saves it to the coupons collection, links it to users/{uid},
- * and returns the generated coupon code.
+ * and returns the coupon code.
  */
 export async function generateWelcomeCoupon(userId: string): Promise<string> {
+  // Check existing welcome coupons for this user first to prevent duplicates
+  const existingList = await getUserCoupons(userId);
+  const existingWelcome = existingList.find((c) => c.isWelcomeCoupon);
+  if (existingWelcome) {
+    await setDoc(
+      doc(db, "users", userId),
+      {
+        welcomeCouponCode: existingWelcome.code,
+        hasReceivedWelcomeCoupon: true,
+      },
+      { merge: true }
+    );
+    return existingWelcome.code;
+  }
+
   const code = "WELCOME-" + Math.random().toString(36).substring(2, 7).toUpperCase();
 
-  const today = new Date().toISOString().split("T")[0];
-  const validTillDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split("T")[0]; // 30 days
+  const today = getTodayIST();
+  const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const validTillDate = futureDate.toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
 
   // 1. Create the coupon in Firestore
   await addDoc(collection(db, "coupons"), {
@@ -128,50 +163,75 @@ export async function getUserCoupons(userId: string): Promise<Coupon[]> {
   }
 }
 
-export async function validateCoupon(code: string, orderAmount: number) {
-  const codeUpper = code.toUpperCase().trim();
-  const q = query(collection(db, "coupons"), where("code", "==", codeUpper));
-  const snap = await getDocs(q);
+export async function validateCoupon(
+  code: string,
+  orderAmount: number,
+  userId?: string | null
+) {
+  try {
+    const codeUpper = code.toUpperCase().trim();
+    if (!codeUpper) {
+      return { valid: false, error: "Please enter a coupon code" };
+    }
 
-  if (snap.empty) {
-    return { valid: false, error: "Invalid coupon code" };
-  }
+    const q = query(collection(db, "coupons"), where("code", "==", codeUpper));
+    const snap = await getDocs(q);
 
-  const couponData = snap.docs[0].data() as Omit<Coupon, "id">;
-  const couponId = snap.docs[0].id;
-  const today = new Date().toISOString().split("T")[0];
+    if (snap.empty) {
+      return { valid: false, error: "Invalid coupon code" };
+    }
 
-  if (!couponData.active) {
-    return { valid: false, error: "This coupon is no longer active" };
-  }
-  if (today < couponData.validFrom) {
-    return { valid: false, error: "This coupon is not yet valid" };
-  }
-  if (today > couponData.validTill) {
-    return { valid: false, error: "This coupon has expired" };
-  }
-  if (orderAmount < couponData.minOrder) {
+    const couponData = snap.docs[0].data() as Omit<Coupon, "id">;
+    const couponId = snap.docs[0].id;
+    const today = getTodayIST();
+
+    if (couponData.userId && couponData.userId !== userId) {
+      return {
+        valid: false,
+        error: userId
+          ? "This personal reward coupon belongs to another account"
+          : "Please sign in with your account to use this personal reward coupon",
+      };
+    }
+
+    if (!couponData.active) {
+      return { valid: false, error: "This coupon is no longer active" };
+    }
+    if (couponData.validFrom && today < couponData.validFrom) {
+      return { valid: false, error: "This coupon is not yet valid" };
+    }
+    if (couponData.validTill && today > couponData.validTill) {
+      return { valid: false, error: "This coupon has expired" };
+    }
+    if (orderAmount < (couponData.minOrder || 0)) {
+      return {
+        valid: false,
+        error: `Minimum order ₹${couponData.minOrder} required`,
+      };
+    }
+    if (couponData.maxUses > 0 && couponData.usedCount >= couponData.maxUses) {
+      return { valid: false, error: "This coupon has reached its usage limit" };
+    }
+
+    // Calculate discount
+    let discount = 0;
+    if (couponData.type === "percentage") {
+      discount = Math.round((orderAmount * couponData.value) / 100);
+    } else {
+      discount = couponData.value;
+    }
+    discount = Math.min(discount, orderAmount); // can't exceed order
+
+    return {
+      valid: true,
+      coupon: { id: couponId, ...couponData },
+      discount,
+    };
+  } catch (err) {
+    console.error("Failed to validate coupon:", err);
     return {
       valid: false,
-      error: `Minimum order ₹${couponData.minOrder} required`,
+      error: "Could not verify coupon right now. Please try again.",
     };
   }
-  if (couponData.maxUses > 0 && couponData.usedCount >= couponData.maxUses) {
-    return { valid: false, error: "This coupon has reached its usage limit" };
-  }
-
-  // Calculate discount
-  let discount = 0;
-  if (couponData.type === "percentage") {
-    discount = Math.round((orderAmount * couponData.value) / 100);
-  } else {
-    discount = couponData.value;
-  }
-  discount = Math.min(discount, orderAmount); // can't exceed order
-
-  return {
-    valid: true,
-    coupon: { id: couponId, ...couponData },
-    discount,
-  };
 }

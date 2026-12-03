@@ -1,39 +1,59 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   StoreSettings,
   defaultSettings,
-  getStoreSettings,
+  getStoreSettingsOrThrow,
+  updateStoreSettings,
 } from "@/lib/settings-firestore";
 import toast from "react-hot-toast";
 import { Save, Loader2, Check, Store, Share2, Truck } from "lucide-react";
 
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [saved, setSaved] = useState<boolean>(false);
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
 
   useEffect(() => {
-    getStoreSettings()
-      .then((data) => setSettings(data))
+    getStoreSettingsOrThrow()
+      .then((data) => {
+        setSettings(data);
+        setLoadFailed(false);
+      })
       .catch((err) => {
         console.error("Failed to load store settings from Firestore:", err);
-        toast.error("Failed to load settings");
+        setLoadFailed(true);
+        toast.error("Failed to load live settings — saving disabled to prevent overwrite.");
       })
       .finally(() => setLoading(false));
   }, []);
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (saving) return;
+    if (saving || loadFailed) return;
+
+    if (!settings.storeName.trim()) {
+      toast.error("Store name is required", { id: "store-settings" });
+      return;
+    }
+    if (settings.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(settings.email.trim())) {
+      toast.error("Please enter a valid contact email", { id: "store-settings" });
+      return;
+    }
 
     setSaving(true);
     try {
-      await setDoc(doc(db, "settings", "store"), settings, { merge: true });
+      await updateStoreSettings({
+        ...settings,
+        storeName: settings.storeName.trim(),
+        email: settings.email.trim(),
+        freeShippingAbove: Math.max(0, Number(settings.freeShippingAbove) || 0),
+        shippingCharge: Math.max(0, Number(settings.shippingCharge) || 0),
+        codCharge: Math.max(0, Number(settings.codCharge) || 0),
+      });
       setSaved(true);
       toast.success("Settings saved", { id: "store-settings" });
       setTimeout(() => setSaved(false), 2000);

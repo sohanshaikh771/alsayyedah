@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist, createJSONStorage, StateStorage } from "zustand/middleware";
 
 export type CartItem = {
   productId: string;
@@ -10,11 +10,18 @@ export type CartItem = {
   size: string;
   color: string;
   qty: number;
+  maxStock?: number;
+};
+
+const noopStorage: StateStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
 };
 
 export type CartStore = {
   items: CartItem[];
-  isOpen: boolean; // for slide-in drawer later
+  isOpen: boolean;
   addItem: (item: CartItem) => void;
   removeItem: (productId: string, size: string, color: string) => void;
   updateQty: (productId: string, size: string, color: string, qty: number) => void;
@@ -24,6 +31,15 @@ export type CartStore = {
   totalItems: () => number;
   totalPrice: () => number;
 };
+
+function clampQty(qty: number, maxStock?: number): number {
+  const numeric = Number.isFinite(qty) ? Math.floor(qty) : 1;
+  const minClamped = Math.max(1, numeric);
+  if (typeof maxStock === "number" && maxStock > 0) {
+    return Math.min(minClamped, maxStock);
+  }
+  return minClamped;
+}
 
 export const useCart = create<CartStore>()(
   persist(
@@ -41,15 +57,29 @@ export const useCart = create<CartStore>()(
           );
 
           if (existingIndex > -1) {
+            const existing = state.items[existingIndex];
+            const effectiveStock = newItem.maxStock ?? existing.maxStock;
+            const nextQty = clampQty(existing.qty + (newItem.qty || 1), effectiveStock);
             const updatedItems = [...state.items];
             updatedItems[existingIndex] = {
-              ...updatedItems[existingIndex],
-              qty: updatedItems[existingIndex].qty + newItem.qty,
+              ...existing,
+              price: newItem.price,
+              image: newItem.image || existing.image,
+              maxStock: effectiveStock,
+              qty: nextQty,
             };
             return { items: updatedItems };
           }
 
-          return { items: [...state.items, newItem] };
+          return {
+            items: [
+              ...state.items,
+              {
+                ...newItem,
+                qty: clampQty(newItem.qty || 1, newItem.maxStock),
+              },
+            ],
+          };
         });
       },
 
@@ -67,13 +97,12 @@ export const useCart = create<CartStore>()(
       },
 
       updateQty: (productId, size, color, qty) => {
-        const safeQty = Math.max(1, qty);
         set((state) => ({
           items: state.items.map((item) =>
             item.productId === productId &&
             item.size === size &&
             item.color === color
-              ? { ...item, qty: safeQty }
+              ? { ...item, qty: clampQty(qty, item.maxStock) }
               : item
           ),
         }));
@@ -99,7 +128,7 @@ export const useCart = create<CartStore>()(
     {
       name: "alsayyedah-cart",
       storage: createJSONStorage(() =>
-        typeof window !== "undefined" ? window.localStorage : ({} as Storage)
+        typeof window !== "undefined" ? window.localStorage : noopStorage
       ),
       partialize: (state) => ({
         items: state.items,

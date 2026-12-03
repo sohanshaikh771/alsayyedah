@@ -3,10 +3,15 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircle2, Loader2, MapPin } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, MessageCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { getOrderById, Order } from "@/lib/orders-firestore";
+import {
+  defaultSettings,
+  listenStoreSettings,
+  StoreSettings,
+} from "@/lib/settings-firestore";
 
 export default function OrderSuccessPage() {
   const params = useParams();
@@ -15,6 +20,14 @@ export default function OrderSuccessPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [notFound, setNotFound] = useState<boolean>(false);
+  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
+
+  useEffect(() => {
+    const unsub = listenStoreSettings((data) => {
+      setSettings(data);
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     if (!orderId) {
@@ -24,16 +37,36 @@ export default function OrderSuccessPage() {
     }
 
     async function fetchOrder() {
+      let cachedOrder: Order | null = null;
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.sessionStorage.getItem(
+            `alsayyedah-last-order-${orderId}`
+          );
+          if (raw) {
+            cachedOrder = JSON.parse(raw) as Order;
+          }
+        } catch {
+          // ignore storage restrictions
+        }
+      }
+
       try {
         const fetchedOrder = await getOrderById(orderId);
         if (fetchedOrder) {
           setOrder(fetchedOrder);
+        } else if (cachedOrder) {
+          setOrder(cachedOrder);
         } else {
           setNotFound(true);
         }
       } catch (err) {
-        console.error("Error fetching order:", err);
-        setNotFound(true);
+        if (cachedOrder) {
+          setOrder(cachedOrder);
+        } else {
+          console.error("Error fetching order:", err);
+          setNotFound(true);
+        }
       } finally {
         setLoading(false);
       }
@@ -108,9 +141,22 @@ export default function OrderSuccessPage() {
     ? `${order.address.fullName}\n${formattedAddress}\n${order.address.city}, ${order.address.state} - ${order.address.pincode}\n📞 ${order.address.phone}`
     : `${customerName}\n📞 ${order.customerPhone || ""}`;
 
-  const message = `Hi ALSayyedah! 🙋\n\nI placed an order on your website.\n\n*Order #ALS${shortId}*\n\n*Items:*\n${itemsText}\n\n*Total: ₹${order.total}*\n*Payment: Cash on Delivery*\n\n*Delivery Address:*\n${addressText}\n\nPlease confirm my order. 🙏`;
+  const waNumber = (settings.whatsappNumber || "919925837795").replace(/[^0-9]/g, "");
+  const storeName = settings.storeName || "ALSayyedah";
+  const paymentLabel =
+    order.paymentMethod === "ONLINE"
+      ? "Online Payment"
+      : order.paymentMethod === "WHATSAPP"
+      ? "WhatsApp Order"
+      : "Cash on Delivery";
+  const couponLine =
+    order.coupon && order.coupon.discount > 0
+      ? `\n*Coupon (${order.coupon.code}):* -₹${order.coupon.discount}`
+      : "";
 
-  const waUrl = `https://wa.me/919925837795?text=${encodeURIComponent(message)}`;
+  const message = `Hi ${storeName}! 🙋\n\nI placed an order on your website.\n\n*Order #ALS${shortId}*\n\n*Items:*\n${itemsText}${couponLine}\n\n*Total: ₹${order.total}*\n*Payment: ${paymentLabel}*\n\n*Delivery Address:*\n${addressText}\n\nPlease confirm my order. 🙏`;
+
+  const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
@@ -158,7 +204,8 @@ export default function OrderSuccessPage() {
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2.5 bg-taupe text-cream px-8 py-4 rounded-md text-lg w-full max-w-sm hover:bg-gold transition shadow-md font-medium cursor-pointer"
           >
-            <span>📱 Send Order on WhatsApp</span>
+            <MessageCircle className="w-5 h-5 shrink-0" />
+            <span>Send Order on WhatsApp</span>
           </a>
 
           {/* Continue Shopping (outline button) */}
@@ -169,8 +216,14 @@ export default function OrderSuccessPage() {
             <span>Continue Shopping</span>
           </Link>
 
-          {/* Small link */}
-          <div className="pt-2">
+          {/* Small quick links */}
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">
+            <Link
+              href={`/account/orders/${order.id}`}
+              className="text-xs text-taupe/80 hover:text-gold transition font-medium underline underline-offset-4"
+            >
+              Track this order
+            </Link>
             <Link
               href="/account"
               className="text-xs text-taupe/70 hover:text-gold transition font-medium underline underline-offset-4"
@@ -187,7 +240,7 @@ export default function OrderSuccessPage() {
               Order Summary
             </h2>
             <span className="text-xs px-2.5 py-1 bg-cream border border-sand rounded-full text-taupe font-medium uppercase tracking-wider">
-              Cash on Delivery
+              {paymentLabel}
             </span>
           </div>
 
@@ -209,7 +262,16 @@ export default function OrderSuccessPage() {
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="font-medium text-taupe truncate">{item.name}</p>
+                    {item.slug ? (
+                      <Link
+                        href={`/product/${item.slug}`}
+                        className="font-medium text-taupe hover:text-gold transition truncate block"
+                      >
+                        {item.name}
+                      </Link>
+                    ) : (
+                      <p className="font-medium text-taupe truncate">{item.name}</p>
+                    )}
                     <p className="text-taupe/60 text-[11px] mt-0.5">
                       {item.size} • {item.color} • Qty: {item.qty}
                     </p>
@@ -222,12 +284,44 @@ export default function OrderSuccessPage() {
             ))}
           </div>
 
-          {/* Total */}
-          <div className="border-t border-sand/60 pt-3 flex justify-between items-baseline text-taupe">
-            <span className="font-medium text-sm">Total Amount</span>
-            <span className="font-serif text-xl font-bold text-taupe">
-              ₹{(order.total || 0).toLocaleString("en-IN")}
-            </span>
+          {/* Price Breakdown & Total */}
+          <div className="border-t border-sand/60 pt-3 space-y-1.5 text-xs text-taupe/80">
+            {typeof order.subtotal === "number" && (
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span className="font-medium text-taupe">
+                  ₹{order.subtotal.toLocaleString("en-IN")}
+                </span>
+              </div>
+            )}
+            {order.coupon && order.coupon.discount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-medium">
+                <span>Coupon ({order.coupon.code})</span>
+                <span>-₹{order.coupon.discount.toLocaleString("en-IN")}</span>
+              </div>
+            )}
+            {typeof order.shipping === "number" && (
+              <div className="flex justify-between">
+                <span>Shipping</span>
+                <span className={order.shipping === 0 ? "text-emerald-700 font-medium" : "font-medium text-taupe"}>
+                  {order.shipping === 0 ? "FREE" : `₹${order.shipping.toLocaleString("en-IN")}`}
+                </span>
+              </div>
+            )}
+            {typeof order.codCharges === "number" && order.codCharges > 0 && (
+              <div className="flex justify-between">
+                <span>COD Charges</span>
+                <span className="font-medium text-taupe">
+                  ₹{order.codCharges.toLocaleString("en-IN")}
+                </span>
+              </div>
+            )}
+            <div className="pt-2 flex justify-between items-baseline text-taupe">
+              <span className="font-medium text-sm">Total Amount</span>
+              <span className="font-serif text-xl font-bold text-taupe">
+                ₹{(order.total || 0).toLocaleString("en-IN")}
+              </span>
+            </div>
           </div>
 
           {/* Address */}

@@ -34,11 +34,15 @@ export const defaultContent: SiteContent = {
   storyImages: [],
 };
 
+export async function getSiteContentOrThrow(): Promise<SiteContent> {
+  const snap = await getDoc(doc(db, "content", "homepage"));
+  if (!snap.exists()) return defaultContent;
+  return { ...defaultContent, ...snap.data() } as SiteContent;
+}
+
 export async function getSiteContent(): Promise<SiteContent> {
   try {
-    const snap = await getDoc(doc(db, "content", "homepage"));
-    if (!snap.exists()) return defaultContent;
-    return { ...defaultContent, ...snap.data() } as SiteContent;
+    return await getSiteContentOrThrow();
   } catch (err) {
     console.warn("Failed to get site content from Firestore, using defaults:", err);
     return defaultContent;

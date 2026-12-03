@@ -47,8 +47,9 @@ export async function deleteCategory(id: string) {
 export function listenCategories(callback: (categories: any[]) => void) {
   const colRef = collection(db, "categories");
   const q = query(colRef, orderBy("order", "asc"));
+  let fallbackUnsub: (() => void) | null = null;
 
-  return onSnapshot(
+  const unsubscribe = onSnapshot(
     q,
     (snap) => {
       const categories = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -56,14 +57,26 @@ export function listenCategories(callback: (categories: any[]) => void) {
     },
     (err) => {
       console.warn("listenCategories with orderBy failed, fallback without orderBy:", err);
-      return onSnapshot(colRef, (fallbackSnap) => {
-        const categories = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        categories.sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0));
-        callback(categories);
-      });
+      fallbackUnsub = onSnapshot(
+        colRef,
+        (fallbackSnap) => {
+          const categories = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          categories.sort((a: any, b: any) => (Number(a.order) || 0) - (Number(b.order) || 0));
+          callback(categories);
+        },
+        (fallbackErr) => {
+          console.error("listenCategories fallback failed:", fallbackErr);
+          callback([]);
+        }
+      );
     }
   );
+
+  return () => {
+    unsubscribe();
+    if (fallbackUnsub) fallbackUnsub();
+  };
 }
 
 export async function getActiveCategories(): Promise<Category[]> {

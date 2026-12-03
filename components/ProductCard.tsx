@@ -13,7 +13,10 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
-  const [imgError, setImgError] = useState(false);
+  const primaryImage = product.images?.[0] || "";
+  const secondaryImage = product.images?.[1] || "";
+  const [imgError, setImgError] = useState(!primaryImage);
+  const [secondaryError, setSecondaryError] = useState(!secondaryImage);
 
   const hasDiscount = Boolean(product.mrp && product.mrp > product.price);
   const discountPercent =
@@ -24,20 +27,34 @@ export default function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       href={`/product/${product.slug}`}
-      className="group block focus:outline-none"
+      className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 rounded-md"
     >
       <motion.div {...cardHover} className="rounded-md">
         {/* 3:4 Aspect Ratio Image Container */}
         <div className="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-sand/40 border border-sand/60">
-          {!imgError ? (
-            <Image
-              src={product.images[0] || `/products/${product.slug}-1.jpg`}
-              alt={product.name}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-              onError={() => setImgError(true)}
-            />
+          {!imgError && primaryImage ? (
+            <>
+              <Image
+                src={primaryImage}
+                alt={product.name}
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                className={`object-cover transition-all duration-500 ease-out group-hover:scale-105 ${
+                  !secondaryError && secondaryImage ? "group-hover:opacity-0" : ""
+                }`}
+                onError={() => setImgError(true)}
+              />
+              {!secondaryError && secondaryImage && (
+                <Image
+                  src={secondaryImage}
+                  alt={`${product.name} alternate drape view`}
+                  fill
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                  className="object-cover opacity-0 scale-105 transition-all duration-500 ease-out group-hover:opacity-100 group-hover:scale-100"
+                  onError={() => setSecondaryError(true)}
+                />
+              )}
+            </>
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center bg-beige p-4 text-center transition-colors duration-300 group-hover:bg-sand/30">
               {/* Subtle Hijab / Modest Silhouette Icon */}
@@ -90,7 +107,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           {/* Discount Badge */}
           {hasDiscount && (
             <div className="absolute top-3 left-3 z-10">
-              <span className="bg-gold text-white px-3 py-1 rounded-full text-xs font-semibold shadow">
+              <span className="bg-[#8C6828] text-cream px-3 py-1 rounded-full text-xs font-semibold shadow">
                 {discountPercent}% OFF
               </span>
             </div>
@@ -112,7 +129,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             {product.name}
           </h3>
 
-          <p className="text-xs text-taupe/60 tracking-wider">
+          <p className="text-xs text-taupe/70 tracking-wider">
             {product.fabric}
           </p>
 
@@ -123,14 +140,8 @@ export default function ProductCard({ product }: ProductCardProps) {
             </span>
 
             {hasDiscount && product.mrp && (
-              <span className="text-xs text-taupe/50 line-through transition-colors duration-300">
+              <span className="text-xs text-taupe/55 line-through transition-colors duration-300">
                 ₹{product.mrp.toLocaleString("en-IN")}
-              </span>
-            )}
-
-            {hasDiscount && (
-              <span className="text-[10px] sm:text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 transition-colors duration-300">
-                {discountPercent}% off
               </span>
             )}
           </div>

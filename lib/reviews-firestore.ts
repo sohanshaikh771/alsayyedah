@@ -15,6 +15,7 @@ export type Review = {
   comment: string;
   images?: string[];
   approved: boolean;    // admin approval
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   createdAt: any;
 };
 
@@ -37,7 +38,7 @@ export async function deleteReview(id: string) {
 export function listenReviewsByProduct(
   productId: string, 
   callback: (reviews: Review[]) => void,
-  onError?: (error: any) => void
+  onError?: (error: unknown) => void
 ) {
   const q = query(
     collection(db, "reviews"),
@@ -102,4 +103,61 @@ export function listenAllReviews(callback: (reviews: Review[]) => void) {
     const reviews = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Review));
     callback(reviews);
   });
+}
+
+export async function getApprovedReviews(maxCount = 6): Promise<Review[]> {
+  try {
+    const q = query(
+      collection(db, "reviews"),
+      where("approved", "==", true),
+      orderBy("createdAt", "desc")
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() } as Review))
+      .slice(0, maxCount);
+  } catch {
+    try {
+      const fallbackQ = query(
+        collection(db, "reviews"),
+        where("approved", "==", true)
+      );
+      const snap = await getDocs(fallbackQ);
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as Review))
+        .sort((a, b) => {
+          const timeA = a.createdAt?.toMillis?.() || 0;
+          const timeB = b.createdAt?.toMillis?.() || 0;
+          return timeB - timeA;
+        })
+        .slice(0, maxCount);
+    } catch {
+      return [];
+    }
+  }
+}
+
+export async function getProductReviewStats(
+  productId: string
+): Promise<{ count: number; average: number }> {
+  if (!productId) return { count: 0, average: 0 };
+  try {
+    const q = query(
+      collection(db, "reviews"),
+      where("productId", "==", productId)
+    );
+    const snap = await getDocs(q);
+    const approved = snap.docs
+      .map((d) => d.data() as Partial<Review>)
+      .filter((r) => r.approved === true && typeof r.rating === "number");
+
+    if (approved.length === 0) return { count: 0, average: 0 };
+    const sum = approved.reduce((acc, r) => acc + (r.rating || 5), 0);
+    return {
+      count: approved.length,
+      average: Math.round((sum / approved.length) * 10) / 10,
+    };
+  } catch {
+    return { count: 0, average: 0 };
+  }
 }

@@ -5,9 +5,18 @@ import Footer from "@/components/Footer";
 import { Sparkles, Heart, ShieldCheck, ArrowRight } from "lucide-react";
 
 export const metadata = {
-  title: "Our Story — ALSayyedah",
+  title: "Our Story",
   description:
     "Discover the heritage and craftsmanship behind ALSayyedah. Handcrafted modest fashion celebrating elegance, dignity, and faith.",
+  alternates: {
+    canonical: "/about",
+  },
+  openGraph: {
+    title: "Our Story | ALSayyedah",
+    description:
+      "Discover the heritage and craftsmanship behind ALSayyedah. Handcrafted modest fashion celebrating elegance, dignity, and faith.",
+    url: "https://alsayyedah.us.ci/about",
+  },
 };
 
 export default function AboutPage() {
