@@ -13,11 +13,15 @@ import ProductCardSkeleton from "@/components/skeletons/ProductCardSkeleton";
 interface FeaturedProductsClientProps {
   initialProducts?: Product[];
   title?: string;
+  instagramUrl?: string;
+  instagramHandle?: string;
 }
 
 export default function FeaturedProductsClient({
   initialProducts = [],
   title = "Featured Products",
+  instagramUrl = BRAND.instagramUrl,
+  instagramHandle = BRAND.instagramHandle,
 }: FeaturedProductsClientProps) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [loading, setLoading] = useState<boolean>(initialProducts.length === 0);
@@ -166,12 +170,12 @@ export default function FeaturedProductsClient({
               Follow us on Instagram for updates
             </p>
             <a
-              href={BRAND.instagramUrl}
+              href={instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block border border-taupe text-taupe px-6 py-2 rounded-md mt-4 text-xs font-sans font-medium uppercase tracking-wider hover:bg-taupe hover:text-cream transition-all"
             >
-              Follow {BRAND.instagramHandle}
+              Follow {instagramHandle}
             </a>
           </motion.div>
         )}

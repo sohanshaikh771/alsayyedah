@@ -90,7 +90,11 @@ export default function ReviewForm({
           We&apos;d love to hear your thoughts on {productName ? productName : "this product"}! Please sign in to share your experience.
         </p>
         <Link
-          href="/login"
+          href={
+            productSlug
+              ? `/login?redirect=${encodeURIComponent(`/product/${productSlug}#reviews`)}`
+              : "/login"
+          }
           className="bg-taupe text-cream px-6 py-2.5 rounded-md hover:bg-gold transition-colors font-medium text-sm shadow-2xs"
         >
           Sign In to Review

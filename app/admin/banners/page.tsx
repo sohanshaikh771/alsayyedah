@@ -117,6 +117,18 @@ export default function AdminBannersPage() {
     setFormError(null);
   };
 
+  useEffect(() => {
+    if (!modalState.isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        setModalState(defaultModalState);
+        setFormError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalState.isOpen, saving]);
+
   const handleToggleActive = async (banner: Banner) => {
     try {
       setTogglingId(banner.id);
@@ -143,12 +155,51 @@ export default function AdminBannersPage() {
 
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedLink = modalState.link.trim();
     if (!modalState.text.trim()) {
       setFormError("Banner text is required.");
       return;
     }
-    if (!modalState.link.trim()) {
+    if (!trimmedLink) {
       setFormError("Banner link is required.");
+      return;
+    }
+    const isValidLink =
+      (trimmedLink.startsWith("/") && !trimmedLink.startsWith("//")) ||
+      /^https?:\/\/.+/i.test(trimmedLink);
+    if (!isValidLink) {
+      setFormError("Banner link must start with / (e.g. /shop) or https://.");
+      return;
+    }
+
+    const hexRegex = /^#[0-9A-Fa-f]{6}$/;
+    if (!hexRegex.test(modalState.bgColor.trim()) || !hexRegex.test(modalState.textColor.trim())) {
+      setFormError("Colors must be valid 6-digit hex codes (e.g. #C9A96E).");
+      return;
+    }
+
+    let startDateIso = "";
+    if (modalState.startDate) {
+      const startParsed = new Date(`${modalState.startDate}T00:00:00.000Z`);
+      if (Number.isNaN(startParsed.getTime())) {
+        setFormError("Please enter a valid start date.");
+        return;
+      }
+      startDateIso = startParsed.toISOString();
+    }
+
+    let endDateIso = "";
+    if (modalState.endDate) {
+      const endParsed = new Date(`${modalState.endDate}T23:59:59.999Z`);
+      if (Number.isNaN(endParsed.getTime())) {
+        setFormError("Please enter a valid end date.");
+        return;
+      }
+      endDateIso = endParsed.toISOString();
+    }
+
+    if (startDateIso && endDateIso && new Date(startDateIso) > new Date(endDateIso)) {
+      setFormError("End date must be on or after the start date.");
       return;
     }
 
@@ -160,12 +211,12 @@ export default function AdminBannersPage() {
       const payload: BannerInput = {
         text: modalState.text.trim(),
         buttonText: modalState.buttonText.trim(),
-        link: modalState.link.trim(),
-        bgColor: modalState.bgColor,
-        textColor: modalState.textColor,
+        link: trimmedLink,
+        bgColor: modalState.bgColor.trim(),
+        textColor: modalState.textColor.trim(),
         position: modalState.position,
-        startDate: modalState.startDate ? new Date(modalState.startDate).toISOString() : "",
-        endDate: modalState.endDate ? new Date(`${modalState.endDate}T23:59:59.999Z`).toISOString() : "",
+        startDate: startDateIso,
+        endDate: endDateIso,
         active: modalState.active,
       };
 
@@ -217,7 +268,7 @@ export default function AdminBannersPage() {
           className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 bg-taupe text-cream hover:bg-taupe/90 rounded-md font-medium text-sm transition-colors shadow-xs"
         >
           <Plus className="w-4 h-4 text-gold" />
-          <span>+ Add Banner</span>
+          <span>Add Banner</span>
         </button>
       </div>
 
@@ -292,21 +343,19 @@ export default function AdminBannersPage() {
                   <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex items-center flex-wrap gap-2">
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                          banner.position === "top"
-                            ? "bg-amber-100 text-amber-900 border border-amber-200"
-                            : "bg-purple-100 text-purple-900 border border-purple-200"
-                        }`}
+                        className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${banner.position === "top"
+                          ? "bg-amber-100 text-amber-900 border border-amber-200"
+                          : "bg-purple-100 text-purple-900 border border-purple-200"
+                          }`}
                       >
                         {banner.position === "top" ? "TOP STRIP" : "HERO"}
                       </span>
 
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          banner.active
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-stone-200 text-stone-600"
-                        }`}
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${banner.active
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-stone-200 text-stone-600"
+                          }`}
                       >
                         {banner.active ? "Live" : "Inactive"}
                       </span>
@@ -342,14 +391,12 @@ export default function AdminBannersPage() {
                         aria-checked={banner.active}
                         disabled={isToggling}
                         onClick={() => handleToggleActive(banner)}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          banner.active ? "bg-emerald-600" : "bg-stone-300"
-                        } ${isToggling ? "opacity-50 cursor-wait" : ""}`}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${banner.active ? "bg-emerald-600" : "bg-stone-300"
+                          } ${isToggling ? "opacity-50 cursor-wait" : ""}`}
                       >
                         <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                            banner.active ? "translate-x-5" : "translate-x-0"
-                          }`}
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${banner.active ? "translate-x-5" : "translate-x-0"
+                            }`}
                         />
                       </button>
                     </div>
@@ -401,7 +448,13 @@ export default function AdminBannersPage() {
 
       {/* STEP 3: Banner Add / Edit Modal */}
       {modalState.isOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-taupe/50 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="banner-modal-title"
+          onClick={handleCloseModal}
+          className="fixed inset-0 z-50 overflow-y-auto bg-taupe/50 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+        >
           <div
             className="relative w-full max-w-xl bg-white rounded-xl shadow-xl border border-sand overflow-hidden animate-in fade-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
@@ -409,7 +462,7 @@ export default function AdminBannersPage() {
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-sand bg-cream">
               <div>
-                <h2 className="font-serif text-xl text-taupe font-medium">
+                <h2 id="banner-modal-title" className="font-serif text-xl text-taupe font-medium">
                   {modalState.isEditing ? "Edit Banner" : "Add New Banner"}
                 </h2>
                 <p className="text-xs text-taupe/70 mt-0.5">
@@ -417,8 +470,9 @@ export default function AdminBannersPage() {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={handleCloseModal}
-                className="p-1 text-taupe/60 hover:text-taupe hover:bg-beige rounded-md transition-colors"
+                className="p-1 text-taupe/60 hover:text-taupe hover:bg-beige rounded-md transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -517,7 +571,12 @@ export default function AdminBannersPage() {
                   <div className="flex items-center space-x-2">
                     <input
                       type="color"
-                      value={modalState.bgColor}
+                      aria-label="Background color picker"
+                      value={
+                        /^#[0-9A-Fa-f]{6}$/.test(modalState.bgColor)
+                          ? modalState.bgColor
+                          : "#C9A96E"
+                      }
                       onChange={(e) => setModalState({ ...modalState, bgColor: e.target.value })}
                       className="w-10 h-10 rounded border border-sand cursor-pointer p-0.5 bg-cream"
                     />
@@ -537,7 +596,12 @@ export default function AdminBannersPage() {
                   <div className="flex items-center space-x-2">
                     <input
                       type="color"
-                      value={modalState.textColor}
+                      aria-label="Text color picker"
+                      value={
+                        /^#[0-9A-Fa-f]{6}$/.test(modalState.textColor)
+                          ? modalState.textColor
+                          : "#FFFFFF"
+                      }
                       onChange={(e) => setModalState({ ...modalState, textColor: e.target.value })}
                       className="w-10 h-10 rounded border border-sand cursor-pointer p-0.5 bg-cream"
                     />
@@ -587,11 +651,10 @@ export default function AdminBannersPage() {
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <label
-                    className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${
-                      modalState.position === "top"
-                        ? "border-gold bg-beige/60 ring-1 ring-gold"
-                        : "border-sand bg-cream/30 hover:bg-beige/30"
-                    }`}
+                    className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${modalState.position === "top"
+                      ? "border-gold bg-beige/60 ring-1 ring-gold"
+                      : "border-sand bg-cream/30 hover:bg-beige/30"
+                      }`}
                   >
                     <div className="flex items-center space-x-2">
                       <input
@@ -608,11 +671,10 @@ export default function AdminBannersPage() {
                   </label>
 
                   <label
-                    className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${
-                      modalState.position === "hero"
-                        ? "border-gold bg-beige/60 ring-1 ring-gold"
-                        : "border-sand bg-cream/30 hover:bg-beige/30"
-                    }`}
+                    className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${modalState.position === "hero"
+                      ? "border-gold bg-beige/60 ring-1 ring-gold"
+                      : "border-sand bg-cream/30 hover:bg-beige/30"
+                      }`}
                   >
                     <div className="flex items-center space-x-2">
                       <input
@@ -670,14 +732,12 @@ export default function AdminBannersPage() {
                   role="switch"
                   aria-checked={modalState.active}
                   onClick={() => setModalState({ ...modalState, active: !modalState.active })}
-                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    modalState.active ? "bg-emerald-600" : "bg-stone-300"
-                  }`}
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${modalState.active ? "bg-emerald-600" : "bg-stone-300"
+                    }`}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      modalState.active ? "translate-x-5" : "translate-x-0"
-                    }`}
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${modalState.active ? "translate-x-5" : "translate-x-0"
+                      }`}
                   />
                 </button>
               </div>

@@ -28,6 +28,42 @@ export type Banner = {
 
 export type BannerInput = Omit<Banner, "id" | "createdAt">;
 
+/**
+ * Returns true if a banner is active and within its optional start/end window.
+ */
+export function isBannerCurrentlyActive(banner: Banner, now = new Date()): boolean {
+  if (!banner.active) return false;
+
+  if (banner.startDate) {
+    const start = new Date(banner.startDate);
+    if (!Number.isNaN(start.getTime()) && now < start) return false;
+  }
+
+  if (banner.endDate) {
+    const end = new Date(banner.endDate);
+    if (!Number.isNaN(end.getTime()) && now > end) return false;
+  }
+
+  return true;
+}
+
+/**
+ * Filters banners for a given storefront slot ("top" or "hero") excluding dismissed IDs.
+ */
+export function filterActiveBanners(
+  banners: Banner[],
+  position: "top" | "hero",
+  dismissedIds: string[] = [],
+  now = new Date()
+): Banner[] {
+  return banners.filter(
+    (b) =>
+      b.position === position &&
+      !dismissedIds.includes(b.id) &&
+      isBannerCurrentlyActive(b, now)
+  );
+}
+
 export async function createBanner(data: BannerInput): Promise<string> {
   const colRef = collection(db, "banners");
   const docRef = await addDoc(colRef, {

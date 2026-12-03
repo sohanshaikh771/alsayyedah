@@ -12,6 +12,7 @@ import ImageUploader from "@/components/ImageUploader";
 import { Plus, Pencil, Trash2, X, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import ConfirmModal from "@/components/ConfirmModal";
+import ModalDialog from "@/components/ModalDialog";
 
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -115,9 +116,19 @@ export default function CategoriesPage() {
       return;
     }
 
-    const finalSlug = (slug.trim() || generateSlug(trimmedName)).trim();
+    const finalSlug = generateSlug(slug.trim() || trimmedName);
     if (!finalSlug) {
       toast.error("Category slug is required");
+      return;
+    }
+
+    const duplicate = categories.find(
+      (cat) =>
+        cat.slug.toLowerCase() === finalSlug.toLowerCase() &&
+        cat.id !== editingCategory?.id
+    );
+    if (duplicate) {
+      toast.error(`Slug "${finalSlug}" is already used by "${duplicate.name}". Please choose a unique slug.`);
       return;
     }
 
@@ -340,19 +351,22 @@ export default function CategoriesPage() {
       )}
 
       {/* Modal for Add / Edit */}
-      {showModal && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-cream rounded-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto border border-sand shadow-xl">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-sand/60 mb-5">
-              <div>
-                <h2 className="font-serif text-2xl text-taupe">
-                  {editingCategory ? "Edit Category" : "Add Category"}
-                </h2>
+      <ModalDialog
+        open={showModal}
+        onClose={() => {
+          if (!saving) handleCloseModal();
+        }}
+        labelledBy="category-modal-title"
+        allowLightDismiss={!saving}
+        className="m-auto p-0 bg-cream rounded-xl w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto border border-sand shadow-xl backdrop:bg-black/40 backdrop:backdrop-blur-xs open:block"
+      >
+        <div className="p-6">
+          {/* Modal Header */}
+          <div className="flex items-center justify-between pb-4 border-b border-sand/60 mb-5">
+            <div>
+              <h2 id="category-modal-title" className="font-serif text-2xl text-taupe">
+                {editingCategory ? "Edit Category" : "Add Category"}
+              </h2>
                 <p className="text-xs text-taupe/60 mt-0.5">
                   Configure collection details, banner image, and display sequence.
                 </p>
@@ -487,9 +501,8 @@ export default function CategoriesPage() {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </ModalDialog>
 
       <ConfirmModal
         isOpen={Boolean(categoryToDelete)}

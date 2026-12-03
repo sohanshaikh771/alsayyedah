@@ -2,13 +2,20 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
-import { ArrowUpDown, Check, RotateCcw } from "lucide-react";
-import { Product, getAllProducts, getProductsByCategory } from "@/lib/products-firestore";
+import { useRouter } from "next/navigation";
+import { ArrowUpDown, Check, RotateCcw, Search, X } from "lucide-react";
+import {
+  Product,
+  getAllProducts,
+  getProductsByCategory,
+  matchesProductQuery,
+} from "@/lib/products-firestore";
 import ProductCard from "@/components/ProductCard";
 import ProductGridSkeleton from "@/components/skeletons/ProductGridSkeleton";
 
 interface ProductGridClientProps {
   category?: string;
+  initialQuery?: string;
   initialProducts?: Product[];
 }
 
@@ -22,10 +29,13 @@ function getDiscountPercent(p: Product): number {
 
 export default function ProductGridClient({
   category = "all",
+  initialQuery = "",
   initialProducts,
 }: ProductGridClientProps) {
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts || []);
   const [loading, setLoading] = useState<boolean>(!initialProducts);
+  const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<SortOption>("featured");
   const [selectedFabric, setSelectedFabric] = useState<string>("all");
   const [selectedSize, setSelectedSize] = useState<string>("all");
@@ -35,6 +45,11 @@ export default function ProductGridClient({
   const ssrCategoryRef = useRef<string | null>(
     initialProducts ? category : null
   );
+
+  // Sync SSR initialQuery when URL ?q= changes via navigation or SearchBar
+  useEffect(() => {
+    setSearchQuery(initialQuery);
+  }, [initialQuery]);
 
   // Sync SSR initialProducts when server re-renders new category route cleanly
   useEffect(() => {
@@ -131,6 +146,7 @@ export default function ProductGridClient({
 
   const filteredProducts = useMemo(() => {
     const list = products.filter((p) => {
+      if (searchQuery.trim() && !matchesProductQuery(p, searchQuery)) return false;
       if (inStockOnly && p.stock <= 0) return false;
 
       if (selectedFabric !== "all") {
@@ -180,6 +196,7 @@ export default function ProductGridClient({
     return sorted;
   }, [
     products,
+    searchQuery,
     inStockOnly,
     selectedFabric,
     selectedSize,
@@ -189,6 +206,7 @@ export default function ProductGridClient({
   ]);
 
   const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
     selectedFabric !== "all" ||
     selectedSize !== "all" ||
     selectedColor !== "all" ||
@@ -196,13 +214,25 @@ export default function ProductGridClient({
     inStockOnly ||
     sortBy !== "featured";
 
+  const clearQueryParamIfNeeded = () => {
+    if (initialQuery) {
+      const target =
+        category && category !== "all"
+          ? `/shop?c=${encodeURIComponent(category)}`
+          : "/shop";
+      router.replace(target, { scroll: false });
+    }
+  };
+
   const resetFilters = () => {
+    setSearchQuery("");
     setSelectedFabric("all");
     setSelectedSize("all");
     setSelectedColor("all");
     setPriceRange("all");
     setInStockOnly(false);
     setSortBy("featured");
+    clearQueryParamIfNeeded();
   };
 
   if (loading) {
@@ -242,6 +272,32 @@ export default function ProductGridClient({
             )}
             design{filteredProducts.length === 1 ? "" : "s"}
           </span>
+
+          {/* Keyword Search Filter */}
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-taupe/50 absolute left-2.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search keyword..."
+              aria-label="Filter designs by keyword"
+              className="bg-beige/70 border border-sand rounded-md pl-8 pr-7 py-1.5 text-xs sm:text-sm text-taupe placeholder:text-taupe/45 focus:border-gold focus:outline-none min-h-[38px] w-40 sm:w-48"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  clearQueryParamIfNeeded();
+                }}
+                aria-label="Clear keyword filter"
+                className="absolute right-2 text-taupe/55 hover:text-taupe cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
           {/* Fabric Filter */}
           {availableFabrics.length > 1 && (

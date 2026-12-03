@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2, MapPin, MessageCircle } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { getOrderById, Order } from "@/lib/orders-firestore";
+import { getOrderById, formatOrderCode, Order } from "@/lib/orders-firestore";
 import {
   defaultSettings,
   listenStoreSettings,
@@ -119,7 +119,7 @@ export default function OrderSuccessPage() {
     );
   }
 
-  const shortId = order.id.slice(-6).toUpperCase();
+  const orderCode = formatOrderCode(order);
   const customerName =
     order.address?.fullName || order.customerName || "Customer";
 
@@ -153,8 +153,11 @@ export default function OrderSuccessPage() {
     order.coupon && order.coupon.discount > 0
       ? `\n*Coupon (${order.coupon.code}):* -₹${order.coupon.discount}`
       : "";
+  const noteLine = order.address?.notes?.trim()
+    ? `\n\n*Customer Note:* ${order.address.notes.trim()}`
+    : "";
 
-  const message = `Hi ${storeName}! 🙋\n\nI placed an order on your website.\n\n*Order #ALS${shortId}*\n\n*Items:*\n${itemsText}${couponLine}\n\n*Total: ₹${order.total}*\n*Payment: ${paymentLabel}*\n\n*Delivery Address:*\n${addressText}\n\nPlease confirm my order. 🙏`;
+  const message = `Hi ${storeName}! 🙋\n\nI placed an order on your website.\n\n*Order #${orderCode}*\n\n*Items:*\n${itemsText}${couponLine}\n\n*Total: ₹${order.total}*\n*Payment: ${paymentLabel}*\n\n*Delivery Address:*\n${addressText}${noteLine}\n\nPlease confirm my order. 🙏`;
 
   const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`;
 
@@ -173,9 +176,9 @@ export default function OrderSuccessPage() {
           Order Placed!
         </h1>
 
-        {/* Order #ALS{last 6 uppercase} (font-mono) */}
+        {/* Canonical Order Reference Badge */}
         <div className="inline-block px-4 py-1.5 bg-beige border border-sand rounded-full font-mono text-sm tracking-wider text-taupe font-semibold mb-3">
-          Order #ALS{shortId}
+          Order #{orderCode}
         </div>
 
         {/* Thank you, {customerName}! */}
@@ -344,6 +347,11 @@ export default function OrderSuccessPage() {
                 {order.address.city}, {order.address.state} - {order.address.pincode}
               </p>
               <p>Phone: +91 {order.address.phone}</p>
+              {order.address.notes && (
+                <p className="pt-1.5 border-t border-sand/40 mt-1.5 italic text-taupe/75">
+                  Note: &ldquo;{order.address.notes}&rdquo;
+                </p>
+              )}
             </div>
           )}
         </div>

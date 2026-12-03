@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   Sparkles,
@@ -25,12 +25,17 @@ import NewsletterSignup from "@/components/NewsletterSignup";
 import { Product } from "@/lib/products-firestore";
 import { Category } from "@/lib/categories-firestore";
 import { SiteContent, defaultContent } from "@/lib/content-firestore";
-import { BRAND } from "@/lib/constants";
+import { BRAND, getDynamicBrand } from "@/lib/constants";
 import {
   StoreSettings,
   defaultSettings,
   listenStoreSettings,
 } from "@/lib/settings-firestore";
+import {
+  Banner,
+  listenBanners,
+  filterActiveBanners,
+} from "@/lib/banners-firestore";
 import { slideInLeft, slideInRight } from "@/lib/animations";
 
 export interface SerializedReview {
@@ -60,20 +65,56 @@ export default function HomeClient({
   const [settings, setSettings] = useState<StoreSettings>(
     initialSettings || defaultSettings
   );
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [heroBannerIdx, setHeroBannerIdx] = useState(0);
 
   useEffect(() => {
     const unsubscribe = listenStoreSettings((data) => setSettings(data));
     return () => unsubscribe();
   }, []);
 
-  const waNumber = settings.whatsappNumber
-    ? settings.whatsappNumber.replace(/[^0-9]/g, "")
-    : BRAND.whatsapp;
-  const whatsappLink = `https://wa.me/${waNumber}`;
+  useEffect(() => {
+    const unsubscribe = listenBanners((allBanners) => setBanners(allBanners));
+    return () => unsubscribe();
+  }, []);
+
+  const activeHeroBanners = useMemo(
+    () => filterActiveBanners(banners, "hero"),
+    [banners]
+  );
+
+  useEffect(() => {
+    if (heroBannerIdx >= activeHeroBanners.length && activeHeroBanners.length > 0) {
+      setHeroBannerIdx(0);
+    }
+  }, [activeHeroBanners.length, heroBannerIdx]);
+
+  useEffect(() => {
+    if (activeHeroBanners.length <= 1) return;
+    const timer = setInterval(() => {
+      setHeroBannerIdx((prev) => (prev + 1) % activeHeroBanners.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [activeHeroBanners.length]);
+
+  const dynamicBrand = getDynamicBrand(settings);
+  const whatsappLink = dynamicBrand.whatsappLink || `https://wa.me/${BRAND.whatsapp}`;
   const freeShippingThreshold =
-    settings?.freeShippingAbove && settings.freeShippingAbove > 0
+    typeof settings?.freeShippingAbove === "number" && settings.freeShippingAbove >= 0
       ? settings.freeShippingAbove
       : 1999;
+  const freeShippingBadgeText =
+    freeShippingThreshold === 0
+      ? "Free Shipping"
+      : `Free Shipping above ₹${freeShippingThreshold.toLocaleString("en-IN")}`;
+  const currentHeroBanner =
+    activeHeroBanners[heroBannerIdx] || activeHeroBanners[0] || null;
+  const safeHeroBannerLink =
+    currentHeroBanner &&
+    (currentHeroBanner.link.startsWith("/") || /^https?:\/\//i.test(currentHeroBanner.link))
+      ? currentHeroBanner.link
+      : "/shop";
+  const isInternalHeroBannerLink = safeHeroBannerLink.startsWith("/");
 
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe w-full max-w-full overflow-x-clip">
@@ -82,6 +123,47 @@ export default function HomeClient({
       <main className="flex-1 w-full max-w-full overflow-x-clip">
         {/* 1. HERO SECTION */}
         <section className="relative border-b border-sand/40 w-full max-w-full overflow-hidden">
+          {currentHeroBanner && (
+            <div
+              className="w-full py-2.5 px-4 text-center text-xs sm:text-sm font-medium border-b border-black/10 transition-colors"
+              style={{
+                backgroundColor: currentHeroBanner.bgColor || "#111111",
+                color: currentHeroBanner.textColor || "#FFFFFF",
+              }}
+            >
+              <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                <span>{currentHeroBanner.text}</span>
+                {currentHeroBanner.buttonText &&
+                  (isInternalHeroBannerLink ? (
+                    <Link
+                      href={safeHeroBannerLink}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded font-semibold text-xs underline-offset-2 hover:opacity-90 transition-opacity"
+                      style={{
+                        backgroundColor: "rgba(255,255,255,0.16)",
+                        color: currentHeroBanner.textColor || "#FFFFFF",
+                      }}
+                    >
+                      <span>{currentHeroBanner.buttonText}</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  ) : (
+                    <a
+                      href={safeHeroBannerLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded font-semibold text-xs underline-offset-2 hover:opacity-90 transition-opacity"
+                      style={{
+                        backgroundColor: "rgba(255,255,255,0.16)",
+                        color: currentHeroBanner.textColor || "#FFFFFF",
+                      }}
+                    >
+                      <span>{currentHeroBanner.buttonText}</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </a>
+                  ))}
+              </div>
+            </div>
+          )}
           {/* ============ MOBILE + TABLET (< lg) ============ */}
           <div className="lg:hidden relative min-h-[85vh] flex items-center overflow-hidden w-full max-w-full">
             {/* BACKGROUND IMAGE & CINEMATIC OVERLAY */}
@@ -95,7 +177,7 @@ export default function HomeClient({
             )}
 
             {/* EDITORIAL CONTENT OVERLAY */}
-            <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12 py-20 w-full">
+            <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12 pt-20 pb-32 w-full">
               <div className="max-w-xl text-left">
                 {/* UPGRADE 1 & 2: Label with gold accents and wider tracking */}
                 <motion.div
@@ -186,7 +268,7 @@ export default function HomeClient({
                 >
                   <span className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-gold flex-shrink-0" />
-                    Free Shipping above ₹{freeShippingThreshold.toLocaleString("en-IN")}
+                    {freeShippingBadgeText}
                   </span>
                   <span className="text-gold/70">•</span>
                   <span className="flex items-center gap-1.5">
@@ -203,7 +285,7 @@ export default function HomeClient({
             </div>
 
             {/* UPGRADE 6: Subtle Scroll Hint at Bottom */}
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-cream/50 text-[10px] tracking-[0.3em] uppercase flex flex-col items-center gap-1.5 animate-bounce pointer-events-none z-20">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 text-cream/55 text-[10px] tracking-[0.3em] uppercase flex flex-col items-center gap-1 animate-bounce pointer-events-none z-20">
               <span>Scroll</span>
               <ChevronDown className="w-4 h-4 text-gold/80" />
             </div>
@@ -252,7 +334,7 @@ export default function HomeClient({
                   <div className="mt-8 flex flex-wrap gap-4 text-taupe/60 text-sm">
                     <span className="flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 text-gold" />
-                      Free Shipping above ₹{freeShippingThreshold.toLocaleString("en-IN")}
+                      {freeShippingBadgeText}
                     </span>
                     <span className="text-taupe/30">•</span>
                     <span className="flex items-center gap-1.5">
@@ -314,7 +396,9 @@ export default function HomeClient({
                     Free Shipping
                   </p>
                   <p className="text-[11px] sm:text-xs text-taupe/75 truncate">
-                    Orders above ₹{freeShippingThreshold.toLocaleString("en-IN")}
+                    {freeShippingThreshold === 0
+                      ? "On all orders"
+                      : `Orders above ₹${freeShippingThreshold.toLocaleString("en-IN")}`}
                   </p>
                 </div>
               </div>
@@ -360,6 +444,8 @@ export default function HomeClient({
         <FeaturedProductsClient
           initialProducts={initialProducts}
           title={content.featuredTitle}
+          instagramUrl={dynamicBrand.instagramUrl}
+          instagramHandle={dynamicBrand.instagramHandle}
         />
 
 

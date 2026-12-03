@@ -19,12 +19,14 @@ interface ProductDetailClientProps {
   slug: string;
   initialProduct?: Product | null;
   initialRelated?: Product[];
+  initialReviewStats?: { count: number; average: number };
 }
 
 export default function ProductDetailClient({
   slug,
   initialProduct,
   initialRelated,
+  initialReviewStats,
 }: ProductDetailClientProps) {
   const [product, setProduct] = useState<Product | null>(
     initialProduct !== undefined ? initialProduct : null
@@ -138,7 +140,13 @@ export default function ProductDetailClient({
         </span>
       </nav>
 
-      <ProductDetail product={product} />
+      <ProductDetail
+        key={product.id}
+        product={product}
+        initialReviewStats={
+          initialProduct?.slug === product.slug ? initialReviewStats : undefined
+        }
+      />
 
       {/* Related Products ("You May Also Like") */}
       {relatedProducts.length > 0 && (

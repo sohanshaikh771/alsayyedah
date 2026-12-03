@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, X, Loader2, ArrowRight, ShoppingBag, TrendingUp } from "lucide-react";
-import { Product, getAllProducts } from "@/lib/products-firestore";
+import { Product, getAllProducts, matchesProductQuery } from "@/lib/products-firestore";
 import { getActiveCategories } from "@/lib/categories-firestore";
 
 const defaultCategories: { id: string; name: string; slug: string; image?: string }[] = [
@@ -31,6 +31,7 @@ export default function SearchBar() {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Product[]>([]);
+  const [totalMatches, setTotalMatches] = useState(0);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string; slug: string; image?: string }[]>(defaultCategories);
   const [loading, setLoading] = useState(false);
@@ -110,6 +111,7 @@ export default function SearchBar() {
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) {
       setResults([]);
+      setTotalMatches(0);
       setLoading(false);
       return;
     }
@@ -123,13 +125,9 @@ export default function SearchBar() {
           setAllProducts(list);
         }
 
-        const filtered = list.filter((p) => {
-          const nameMatch = p.name.toLowerCase().includes(trimmed);
-          const catMatch = p.category?.toLowerCase().includes(trimmed);
-          const fabricMatch = p.fabric?.toLowerCase().includes(trimmed);
-          return nameMatch || catMatch || fabricMatch;
-        });
+        const filtered = list.filter((p) => matchesProductQuery(p, trimmed));
 
+        setTotalMatches(filtered.length);
         setResults(filtered.slice(0, 10));
       } catch (err) {
         console.error("Search query error:", err);
@@ -142,8 +140,9 @@ export default function SearchBar() {
   }, [query, isOpen, allProducts]);
 
   const handleKeyDownInput = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && results.length > 0) {
-      router.push(`/product/${results[0].slug}`);
+    if (e.key === "Enter" && query.trim()) {
+      e.preventDefault();
+      router.push(`/shop?q=${encodeURIComponent(query.trim())}`);
       setIsOpen(false);
     }
   };
@@ -310,9 +309,19 @@ export default function SearchBar() {
               {/* 3. RESULTS FOUND */}
               {query.trim() && !loading && results.length > 0 && (
                 <div className="p-3 divide-y divide-sand/40">
-                  <p className="text-xs text-taupe/65 px-3 py-2 font-medium">
-                    Found {results.length} result{results.length !== 1 ? "s" : ""}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                    <p className="text-xs text-taupe/65 font-medium">
+                      Showing {results.length} of {totalMatches} result{totalMatches !== 1 ? "s" : ""}
+                    </p>
+                    <Link
+                      href={`/shop?q=${encodeURIComponent(query.trim())}`}
+                      onClick={() => setIsOpen(false)}
+                      className="text-xs font-semibold text-gold hover:text-taupe transition-colors inline-flex items-center gap-1"
+                    >
+                      <span>View all in Shop</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                   {results.map((product) => {
                     const imgSrc = product.images?.[0];
                     const showImg = Boolean(imgSrc) && !failedImages[`prod-${product.id}`];
@@ -368,8 +377,16 @@ export default function SearchBar() {
                     No results for &ldquo;{query}&rdquo;
                   </p>
                   <p className="text-xs sm:text-sm text-taupe/65 mt-1.5 max-w-xs mx-auto">
-                    Try a different keyword or browse categories above.
+                    Try a different keyword or browse our full collection.
                   </p>
+                  <Link
+                    href={`/shop?q=${encodeURIComponent(query.trim())}`}
+                    onClick={() => setIsOpen(false)}
+                    className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 text-xs font-medium uppercase tracking-wider bg-taupe text-cream rounded-md hover:bg-gold transition-colors"
+                  >
+                    <span>Browse in Shop</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
               )}
             </div>
@@ -377,7 +394,7 @@ export default function SearchBar() {
             {/* Modal Footer */}
             <div className="px-4 py-2.5 bg-beige/60 border-t border-sand/60 flex items-center justify-between text-[11px] text-taupe/65 font-sans">
               <span className="hidden sm:inline">
-                Press <kbd className="px-1.5 py-0.5 bg-cream border border-sand rounded text-[10px] font-mono">ESC</kbd> to close, <kbd className="px-1.5 py-0.5 bg-cream border border-sand rounded text-[10px] font-mono">↵</kbd> to select
+                Press <kbd className="px-1.5 py-0.5 bg-cream border border-sand rounded text-[10px] font-mono">ESC</kbd> to close, <kbd className="px-1.5 py-0.5 bg-cream border border-sand rounded text-[10px] font-mono">↵</kbd> to view all in shop
               </span>
               <span className="sm:hidden">
                 Tap outside or ✕ to close

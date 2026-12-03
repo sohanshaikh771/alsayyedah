@@ -16,19 +16,12 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
-import { Order } from "@/lib/orders-firestore";
+import { Order, formatOrderCode } from "@/lib/orders-firestore";
 import {
   defaultSettings,
   listenStoreSettings,
   StoreSettings,
 } from "@/lib/settings-firestore";
-
-function getTrackCode(order: Order): string {
-  const raw = order.orderRef
-    ? order.orderRef.replace(/[^A-Za-z0-9]/g, "")
-    : order.id;
-  return raw.slice(-6).toUpperCase();
-}
 
 function getMillis(ts: unknown): number {
   if (!ts) return 0;
@@ -49,10 +42,14 @@ export default function TrackOrderPage() {
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
 
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   useEffect(() => {
     const unsub = listenStoreSettings((data) => setSettings(data));
+    if (typeof window !== "undefined") {
+      const prefilled = new URLSearchParams(window.location.search).get("order");
+      if (prefilled) setOrderInput(prefilled);
+    }
     return () => unsub();
   }, []);
 
@@ -111,6 +108,10 @@ export default function TrackOrderPage() {
 
     setError("");
     setGuestPromptId(null);
+
+    if (authLoading) {
+      return;
+    }
 
     if (!user) {
       setGuestPromptId(trimmed);
@@ -181,7 +182,7 @@ export default function TrackOrderPage() {
         </h1>
 
         <p className="text-taupe/70 font-sans text-sm sm:text-base mt-3 max-w-md mx-auto leading-relaxed">
-          Enter your Order ID or reference (e.g. #ALS7A8B9C) from your confirmation message to check live delivery status.
+          Enter your Order ID or reference (e.g. ALS-M4K9XYZ) from your confirmation message to check live delivery status.
         </p>
 
         <form onSubmit={handleTrack} className="mt-8 space-y-4 text-left">
@@ -225,10 +226,15 @@ export default function TrackOrderPage() {
 
           <button
             type="submit"
-            disabled={searching}
+            disabled={searching || authLoading}
             className="w-full bg-taupe text-cream py-3.5 px-6 rounded-md font-medium text-sm hover:bg-gold transition-all duration-300 shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer min-h-[48px] disabled:opacity-60"
           >
-            {searching ? (
+            {authLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Checking session...</span>
+              </>
+            ) : searching ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Finding Order...</span>
@@ -243,7 +249,7 @@ export default function TrackOrderPage() {
         </form>
 
         {/* Guest Order Verification Options */}
-        {guestPromptId && !user && (
+        {guestPromptId && !authLoading && !user && (
           <div className="mt-6 bg-beige border border-sand rounded-xl p-5 text-left space-y-4">
             <div>
               <h2 className="font-serif text-lg text-taupe font-medium">
@@ -264,7 +270,7 @@ export default function TrackOrderPage() {
                 <span>Check Status on WhatsApp</span>
               </a>
               <Link
-                href="/login"
+                href={`/login?redirect=${encodeURIComponent(`/track?order=${guestPromptId}`)}`}
                 className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 border border-taupe text-taupe px-4 py-2.5 rounded-md text-xs font-medium hover:bg-taupe hover:text-cream transition"
               >
                 <LogIn className="w-4 h-4" />
@@ -317,7 +323,7 @@ export default function TrackOrderPage() {
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-taupe">
-                        Order #ALS{getTrackCode(order)}
+                        Order #{formatOrderCode(order)}
                       </p>
                       <p className="text-xs text-taupe/65 truncate">
                         {order.items?.length || 0} item(s) • ₹

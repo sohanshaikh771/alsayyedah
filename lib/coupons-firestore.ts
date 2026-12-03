@@ -41,6 +41,17 @@ export function getTodayIST(): string {
   }
 }
 
+export function getDateOffsetIST(daysFromToday: number): string {
+  const target = new Date(Date.now() + daysFromToday * 24 * 60 * 60 * 1000);
+  try {
+    return target.toLocaleDateString("en-CA", {
+      timeZone: "Asia/Kolkata",
+    });
+  } catch {
+    return target.toISOString().split("T")[0];
+  }
+}
+
 export async function createCoupon(
   data: Omit<Coupon, "id" | "createdAt" | "usedCount">
 ) {
@@ -61,19 +72,65 @@ export async function createCoupon(
 }
 
 export async function updateCoupon(id: string, data: Partial<Coupon>) {
-  await updateDoc(doc(db, "coupons", id), data);
+  const payload = { ...data };
+  if (typeof payload.code === "string") {
+    const codeUpper = payload.code.toUpperCase().trim();
+    const existing = await getDocs(
+      query(collection(db, "coupons"), where("code", "==", codeUpper))
+    );
+    const conflict = existing.docs.find((d) => d.id !== id);
+    if (conflict) {
+      throw new Error(`Coupon code "${codeUpper}" already exists`);
+    }
+    payload.code = codeUpper;
+  }
+  await updateDoc(doc(db, "coupons", id), payload);
 }
 
 export async function deleteCoupon(id: string) {
   await deleteDoc(doc(db, "coupons", id));
 }
 
-export function listenCoupons(callback: (coupons: Coupon[]) => void) {
-  const q = query(collection(db, "coupons"), orderBy("createdAt", "desc"));
-  return onSnapshot(q, (snap) => {
-    const coupons = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Coupon));
-    callback(coupons);
-  });
+export function listenCoupons(
+  callback: (coupons: Coupon[]) => void,
+  onError?: (error: unknown) => void
+) {
+  const colRef = collection(db, "coupons");
+  const q = query(colRef, orderBy("createdAt", "desc"));
+  let fallbackUnsub: (() => void) | null = null;
+
+  const unsubscribe = onSnapshot(
+    q,
+    (snap) => {
+      const coupons = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Coupon));
+      callback(coupons);
+    },
+    (err) => {
+      console.warn("listenCoupons ordered query failed, falling back:", err);
+      fallbackUnsub = onSnapshot(
+        colRef,
+        (fallbackSnap) => {
+          const coupons = fallbackSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as Coupon))
+            .sort((a, b) => {
+              const tA = a.createdAt?.toMillis?.() || (a.createdAt?.seconds || 0) * 1000 || 0;
+              const tB = b.createdAt?.toMillis?.() || (b.createdAt?.seconds || 0) * 1000 || 0;
+              return tB - tA;
+            });
+          callback(coupons);
+        },
+        (fallbackErr) => {
+          console.error("listenCoupons fallback failed:", fallbackErr);
+          if (onError) onError(fallbackErr);
+        }
+      );
+    }
+  );
+
+  return () => {
+    unsubscribe();
+    if (fallbackUnsub) fallbackUnsub();
+  };
 }
 
 /**

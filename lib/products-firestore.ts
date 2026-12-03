@@ -124,3 +124,19 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   const d = snap.docs[0];
   return mapDocToProduct(d);
 }
+
+/**
+ * Case-insensitive product matcher across name, fabric, category, colors, and description.
+ */
+export function matchesProductQuery(product: Product, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+
+  return (
+    product.name.toLowerCase().includes(q) ||
+    product.fabric.toLowerCase().includes(q) ||
+    product.category.toLowerCase().includes(q) ||
+    product.description.toLowerCase().includes(q) ||
+    product.colors.some((c) => c.toLowerCase().includes(q))
+  );
+}

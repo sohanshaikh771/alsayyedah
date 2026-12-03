@@ -5,8 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
-import { Check, Phone, ArrowRight } from "lucide-react";
+import { Check, ArrowRight } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+
+function getSafeRedirectPath(): string {
+  if (typeof window === "undefined") return "/";
+  const raw = new URLSearchParams(window.location.search).get("redirect");
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/";
+  }
+  return raw;
+}
 
 export default function LoginPage() {
   const { user, loginGoogle } = useAuth();
@@ -16,7 +25,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      router.push("/");
+      router.replace(getSafeRedirectPath());
     }
   }, [user, router]);
 
@@ -25,7 +34,7 @@ export default function LoginPage() {
       setLoading(true);
       setError(null);
       await loginGoogle();
-      router.push("/");
+      router.replace(getSafeRedirectPath());
     } catch (err: unknown) {
       console.error("Google login failed:", err);
       setError("Sign in with Google failed. Please try again.");
@@ -197,30 +206,9 @@ export default function LoginPage() {
               </span>
             </button>
 
-            {/* Divider */}
-            <div className="my-6 flex items-center gap-3">
-              <div className="flex-1 h-px bg-sand" />
-              <span className="text-xs text-taupe/40 uppercase tracking-wider font-semibold font-sans">
-                OR
-              </span>
-              <div className="flex-1 h-px bg-sand" />
-            </div>
-
-            {/* Phone Login Button — disabled with 50% opacity */}
-            <button
-              type="button"
-              disabled
-              className="w-full flex items-center justify-center gap-3 border border-sand bg-beige/50 py-3.5 sm:py-4 rounded-lg cursor-not-allowed opacity-50 transition-opacity"
-            >
-              <Phone className="w-4 h-4 sm:w-5 sm:h-5 text-taupe/50 shrink-0" />
-              <span className="text-taupe font-medium text-xs sm:text-sm font-sans">
-                Phone Login — Coming Soon
-              </span>
-            </button>
-
             {/* Security Note */}
-            <p className="text-xs text-taupe/50 text-center mt-5 font-sans">
-              We&apos;ll never share your details. 100% secure.
+            <p className="text-xs text-taupe/70 text-center mt-5 font-sans">
+              Fast, one-tap sign-in. We&apos;ll never share your details.
             </p>
           </motion.div>
 

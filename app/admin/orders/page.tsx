@@ -5,6 +5,7 @@ import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
   Order,
+  formatOrderCode,
   updateOrderStatus,
   deleteOrder,
 } from "@/lib/orders-firestore";
@@ -14,6 +15,8 @@ import {
   Trash2,
   Search,
   Package,
+  Printer,
+  AlertTriangle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -104,6 +107,9 @@ function getStatusColorClasses(status: string | undefined): string {
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrySeed, setRetrySeed] = useState<number>(0);
+  const [printingOrderId, setPrintingOrderId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
@@ -111,11 +117,23 @@ export default function AdminOrdersPage() {
   const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
+    const onAfterPrint = () => setPrintingOrderId(null);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => window.removeEventListener("afterprint", onAfterPrint);
+  }, []);
+
+  useEffect(() => {
     const unsub = listenStoreSettings((data) => setSettings(data));
+    if (typeof window !== "undefined") {
+      const initialQ = new URLSearchParams(window.location.search).get("q");
+      if (initialQ) setSearchQuery(initialQ);
+    }
     return () => unsub();
   }, []);
 
   useEffect(() => {
+    setLoading(true);
+    setLoadError(null);
     const ordersRef = collection(db, "orders");
     const q = query(ordersRef, orderBy("createdAt", "desc"));
     let fallbackUnsub: (() => void) | null = null;
@@ -128,6 +146,7 @@ export default function AdminOrdersPage() {
           ...d.data(),
         })) as Order[];
         setOrders(items);
+        setLoadError(null);
         setLoading(false);
       },
       (err) => {
@@ -147,10 +166,12 @@ export default function AdminOrdersPage() {
             });
 
             setOrders(items);
+            setLoadError(null);
             setLoading(false);
           },
           (fallbackErr) => {
             console.error("Fallback orders onSnapshot failed:", fallbackErr);
+            setLoadError("Unable to load orders right now. Please check permissions or network and retry.");
             setLoading(false);
           }
         );
@@ -161,7 +182,7 @@ export default function AdminOrdersPage() {
       unsubscribe();
       if (fallbackUnsub) fallbackUnsub();
     };
-  }, []);
+  }, [retrySeed]);
 
   const handleConfirmDelete = async () => {
     if (!orderToDelete) return;
@@ -201,12 +222,15 @@ export default function AdminOrdersPage() {
         order.status?.toUpperCase() === statusFilter.toUpperCase();
     }
 
-    // 2. Search Filter (by order ID, customer name, or phone)
+    // 2. Search Filter (by order ID, canonical order code, customer name, or phone)
     const cleanQuery = searchQuery.trim().toLowerCase();
+    const orderCode = formatOrderCode(order).toLowerCase();
     const shortId = order.id.slice(-6).toLowerCase();
     const matchesSearch =
       !cleanQuery ||
       order.id.toLowerCase().includes(cleanQuery) ||
+      orderCode.includes(cleanQuery) ||
+      `#` + orderCode === cleanQuery ||
       `als${shortId}`.includes(cleanQuery) ||
       (order.orderRef && order.orderRef.toLowerCase().includes(cleanQuery)) ||
       (order.customerName &&
@@ -222,7 +246,7 @@ export default function AdminOrdersPage() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Page Header */}
-      <div>
+      <div className="print:hidden">
         <h1 className="font-serif text-3xl text-taupe tracking-tight">
           Orders
         </h1>
@@ -232,7 +256,7 @@ export default function AdminOrdersPage() {
       </div>
 
       {/* Search Bar & Filter Pills */}
-      <div className="space-y-4">
+      <div className="space-y-4 print:hidden">
         {/* Search Bar */}
         <div className="relative">
           <Search className="w-4 h-4 text-taupe/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -281,6 +305,21 @@ export default function AdminOrdersPage() {
         <div className="bg-cream border border-sand rounded-md p-12 text-center text-taupe font-serif">
           Loading orders...
         </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="bg-red-50/70 border border-red-200 rounded-lg p-10 text-center space-y-3"
+        >
+          <AlertTriangle className="w-7 h-7 text-red-600 mx-auto" />
+          <p className="font-serif text-lg text-taupe">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setRetrySeed((s) => s + 1)}
+            className="px-4 py-2 bg-taupe text-cream rounded-md text-xs font-medium uppercase tracking-wider hover:bg-gold transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       ) : orders.length === 0 ? (
         /* Empty State: No orders placed yet */
         <div className="bg-cream border border-sand rounded-lg p-12 text-center space-y-3 shadow-xs">
@@ -308,21 +347,21 @@ export default function AdminOrdersPage() {
         /* Orders List */
         <div className="space-y-4">
           {filteredOrders.map((order) => {
-            const shortId = order.id.slice(-6).toUpperCase();
+            const orderCode = formatOrderCode(order);
             const recipientName =
               order.address?.fullName || order.customerName || "Customer";
             const rawPhone = order.address?.phone || order.customerPhone || "";
             const cleanPhone = rawPhone.replace(/\D/g, "");
+            const telDigits =
+              cleanPhone.length > 10 ? cleanPhone.slice(-10) : cleanPhone;
 
             // Pre-filled WhatsApp message
             const storeName = settings.storeName || "ALSayyedah";
             const waMessage = encodeURIComponent(
-              `Hi ${recipientName}, regarding your ${storeName} order #ALS${shortId}...`
+              `Hi ${recipientName}, regarding your ${storeName} order #${orderCode}...`
             );
-            const waUrl = cleanPhone
-              ? `https://wa.me/91${
-                  cleanPhone.length === 10 ? cleanPhone : cleanPhone.slice(-10)
-                }?text=${waMessage}`
+            const waUrl = telDigits
+              ? `https://wa.me/91${telDigits}?text=${waMessage}`
               : `https://wa.me/?text=${waMessage}`;
 
             // Address construction
@@ -372,19 +411,33 @@ export default function AdminOrdersPage() {
             return (
               <div
                 key={order.id}
-                className="bg-cream border border-sand rounded-lg p-5 shadow-xs transition-colors hover:border-gold/50"
+                className={`bg-cream border border-sand rounded-lg p-5 shadow-xs transition-colors hover:border-gold/50 ${
+                  printingOrderId && printingOrderId !== order.id ? "print:hidden" : "print:border-taupe/40 print:shadow-none"
+                }`}
               >
+                {/* Print-only Packing Slip Brand Header */}
+                <div className="hidden print:flex items-center justify-between border-b border-taupe/30 pb-3 mb-3">
+                  <div>
+                    <p className="font-serif text-xl font-semibold text-taupe">
+                      {settings.storeName || "ALSayyedah"}
+                    </p>
+                    <p className="text-[11px] text-taupe/70">
+                      Boutique Packing Slip &bull; {settings.email || "hello@alsayyedah.us.ci"}
+                    </p>
+                  </div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-taupe">
+                    {order.status || "PENDING"}
+                  </p>
+                </div>
                 {/* ROW 1 — Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 pb-2.5 mb-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm text-taupe/70 font-medium">
-                      Order #ALS{shortId}
+                    <span className="font-mono text-sm text-taupe font-semibold">
+                      Order #{orderCode}
                     </span>
-                    {order.orderRef && (
-                      <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-beige border border-sand text-taupe/70">
-                        Ref: {order.orderRef}
-                      </span>
-                    )}
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-beige border border-sand text-taupe/75 uppercase">
+                      {order.paymentMethod || "COD"}
+                    </span>
                   </div>
                   <span className="text-xs text-taupe/60">
                     {formatOrderDate(order.createdAt)}
@@ -397,12 +450,12 @@ export default function AdminOrdersPage() {
                     <span className="font-medium text-taupe">
                       {recipientName}
                     </span>
-                    {cleanPhone ? (
+                    {telDigits ? (
                       <a
-                        href={`tel:${cleanPhone}`}
+                        href={`tel:+91${telDigits}`}
                         className="font-mono text-xs text-taupe hover:text-gold transition-colors underline underline-offset-2"
                       >
-                        +91 {cleanPhone}
+                        +91 {telDigits}
                       </a>
                     ) : (
                       <span className="font-mono text-xs text-taupe/50">
@@ -417,6 +470,12 @@ export default function AdminOrdersPage() {
                   )}
                   {cityStatePin && (
                     <p className="text-sm text-taupe/70">{cityStatePin}</p>
+                  )}
+                  {order.address?.notes && (
+                    <p className="text-xs text-taupe/85 bg-cream/80 border border-sand/70 rounded px-2.5 py-1.5 mt-1.5">
+                      <span className="font-semibold">Customer Note:</span>{" "}
+                      {order.address.notes}
+                    </p>
                   )}
                 </div>
 
@@ -503,9 +562,10 @@ export default function AdminOrdersPage() {
                 </div>
 
                 {/* ROW 5 — Status + Actions */}
-                <div className="flex flex-wrap justify-between items-center gap-3 pt-1">
+                <div className="flex flex-wrap justify-between items-center gap-3 pt-1 print:hidden">
                   <div className="flex items-center gap-2">
                     <select
+                      aria-label={`Order status for #${orderCode}`}
                       value={order.status || "PENDING"}
                       onChange={(e) =>
                         handleStatusChange(
@@ -526,9 +586,9 @@ export default function AdminOrdersPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {cleanPhone && (
+                    {telDigits && (
                       <a
-                        href={`tel:${cleanPhone}`}
+                        href={`tel:+91${telDigits}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-sand text-taupe bg-cream hover:bg-beige hover:border-gold hover:text-gold rounded-md transition-colors"
                       >
                         <Phone className="w-3.5 h-3.5" />
@@ -545,6 +605,19 @@ export default function AdminOrdersPage() {
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>WhatsApp</span>
                     </a>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrintingOrderId(order.id);
+                        setTimeout(() => window.print(), 60);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-sand text-taupe bg-cream hover:bg-beige hover:border-gold hover:text-gold rounded-md transition-colors cursor-pointer"
+                      title="Print packing slip"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Slip</span>
+                    </button>
 
                     <button
                       type="button"

@@ -15,6 +15,7 @@ export default function ProductReviews({
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [showAll, setShowAll] = useState<boolean>(false);
+  const [failedMedia, setFailedMedia] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!productId) {
@@ -152,10 +153,16 @@ export default function ProductReviews({
                 >
                   {/* Top row */}
                   <div className="flex items-center gap-3">
-                    {review.userPhoto ? (
+                    {review.userPhoto && !failedMedia[`avatar-${review.id}`] ? (
                       <img
                         src={review.userPhoto}
                         alt={review.userName}
+                        onError={() =>
+                          setFailedMedia((prev) => ({
+                            ...prev,
+                            [`avatar-${review.id}`]: true,
+                          }))
+                        }
                         className="w-10 h-10 rounded-full object-cover border border-sand"
                       />
                     ) : (
@@ -202,14 +209,22 @@ export default function ProductReviews({
                   {/* Images row (if any) */}
                   {review.images && review.images.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-2">
-                      {review.images.map((img, idx) => (
-                        <img
-                          key={idx}
-                          src={img}
-                          alt={`Review photo ${idx + 1}`}
-                          className="w-16 h-16 object-cover rounded-md border border-sand bg-sand/30"
-                        />
-                      ))}
+                      {review.images.map((img, idx) =>
+                        failedMedia[`img-${review.id}-${idx}`] ? null : (
+                          <img
+                            key={idx}
+                            src={img}
+                            alt={`Review photo ${idx + 1}`}
+                            onError={() =>
+                              setFailedMedia((prev) => ({
+                                ...prev,
+                                [`img-${review.id}-${idx}`]: true,
+                              }))
+                            }
+                            className="w-16 h-16 object-cover rounded-md border border-sand bg-sand/30"
+                          />
+                        )
+                      )}
                     </div>
                   )}
                 </div>

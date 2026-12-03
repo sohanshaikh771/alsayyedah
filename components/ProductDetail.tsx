@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -20,6 +19,7 @@ import {
   X,
   Clock,
   RotateCcw,
+  Star,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -34,6 +34,7 @@ import { useCart } from "@/lib/cart-store";
 import PremiumButton from "@/components/PremiumButton";
 import SizeGuideModal from "@/components/SizeGuideModal";
 import WishlistButton from "@/components/WishlistButton";
+import ModalDialog from "@/components/ModalDialog";
 import ProductReviews from "./ProductReviews";
 import ReviewForm from "./ReviewForm";
 import {
@@ -44,6 +45,7 @@ import {
 
 interface ProductDetailProps {
   product: Product;
+  initialReviewStats?: { count: number; average: number };
 }
 
 const COLOR_SWATCH_MAP: Record<string, string> = {
@@ -115,10 +117,12 @@ function getColorSwatchHex(colorName: string): string | null {
 
 type AccordionKey = "care" | "fit" | "shipping" | null;
 
-export default function ProductDetail({ product }: ProductDetailProps) {
+export default function ProductDetail({
+  product,
+  initialReviewStats,
+}: ProductDetailProps) {
   const { addItem, openCart } = useCart();
 
-  const [mounted, setMounted] = useState(false);
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [swiperInstance, setSwiperInstance] = useState<SwiperType | null>(null);
@@ -139,13 +143,17 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const galleryImages =
     product.images && product.images.length > 0 ? product.images : [];
 
-  const handleThumbnailClick = (idx: number) => {
-    setSelectedImageIndex(idx);
+  const selectSlide = (nextIdx: number) => {
+    if (galleryImages.length === 0) return;
+    const normalized =
+      ((nextIdx % galleryImages.length) + galleryImages.length) %
+      galleryImages.length;
+    setSelectedImageIndex(normalized);
     if (swiperInstance) {
       if (galleryImages.length > 1) {
-        swiperInstance.slideToLoop(idx);
+        swiperInstance.slideToLoop(normalized);
       } else {
-        swiperInstance.slideTo(idx);
+        swiperInstance.slideTo(normalized);
       }
     }
   };
@@ -153,7 +161,6 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const mainCtaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMounted(true);
     const unsubscribe = listenStoreSettings((data) => setSettings(data));
     return () => unsubscribe();
   }, []);
@@ -191,32 +198,26 @@ export default function ProductDetail({ product }: ProductDetailProps) {
     };
   }, [showStickyBar]);
 
-  // Lightbox keyboard navigation & Escape handler
+  // Lightbox arrow-key navigation synced with Swiper (Esc & scroll containment handled by ModalDialog)
   useEffect(() => {
-    if (!lightboxOpen) return;
-    document.body.style.overflow = "hidden";
+    if (!lightboxOpen || galleryImages.length <= 1) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setLightboxOpen(false);
+      if (e.key === "ArrowRight") {
         setLightboxZoomed(false);
-      } else if (e.key === "ArrowRight" && galleryImages.length > 1) {
+        selectSlide(selectedImageIndex + 1);
+      } else if (e.key === "ArrowLeft") {
         setLightboxZoomed(false);
-        setSelectedImageIndex((prev) => (prev + 1) % galleryImages.length);
-      } else if (e.key === "ArrowLeft" && galleryImages.length > 1) {
-        setLightboxZoomed(false);
-        setSelectedImageIndex(
-          (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
-        );
+        selectSlide(selectedImageIndex - 1);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = "";
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [lightboxOpen, galleryImages.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lightboxOpen, galleryImages.length, selectedImageIndex, swiperInstance]);
 
   const isOutOfStock = product.stock <= 0;
   const maxQty = product.stock > 0 ? Math.min(10, product.stock) : 1;
@@ -295,10 +296,12 @@ export default function ProductDetail({ product }: ProductDetailProps) {
   const codCharge =
     typeof settings.codCharge === "number" ? settings.codCharge : 49;
 
+  const productUrl = `https://alsayyedah.us.ci/product/${product.slug}`;
   const orderMessage = isOutOfStock
-    ? `Hi ${storeName}! I saw "${product.name}" (${selectedSize}, ${selectedColor}) is currently sold out. Could you let me know when it will be back in stock?`
+    ? `Hi ${storeName}! I saw "${product.name}" (${selectedSize}, ${selectedColor}) is currently sold out.\nLink: ${productUrl}\nCould you let me know when it will be back in stock?`
     : `Hi ${storeName}! I would like to order:
 • Product: ${product.name}
+• Link: ${productUrl}
 • Size: ${selectedSize}
 • Color: ${selectedColor}
 • Quantity: ${quantity}
@@ -311,19 +314,26 @@ Please let me know how to proceed with payment and shipping.`;
   const canOpenLightbox =
     galleryImages.length > 0 && !imageErrorMap[selectedImageIndex];
 
+  const closeLightbox = () => {
+    setLightboxOpen(false);
+    setLightboxZoomed(false);
+  };
+
   const lightboxModal = (
-    <AnimatePresence>
-      {lightboxOpen && activeLightboxImage && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${product.name} fullscreen gallery`}
-          className="fixed inset-0 z-[90] bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4"
-        >
+    <ModalDialog
+      open={Boolean(lightboxOpen && activeLightboxImage)}
+      onClose={closeLightbox}
+      labelledBy="lightbox-title"
+      className="m-0 p-4 max-w-none max-h-none w-full h-full bg-black/92 border-0 text-cream backdrop:bg-black/90 backdrop:backdrop-blur-sm flex-col items-center justify-center open:flex"
+    >
+      {activeLightboxImage && (
+        <>
           {/* Top Bar */}
           <div className="w-full max-w-5xl flex items-center justify-between text-cream/90 pb-3">
             <div className="text-xs sm:text-sm font-sans">
-              <span className="font-serif text-base text-cream">{product.name}</span>
+              <span id="lightbox-title" className="font-serif text-base text-cream">
+                {product.name}
+              </span>
               {galleryImages.length > 1 && (
                 <span className="ml-2.5 text-cream/65">
                   ({selectedImageIndex + 1} / {galleryImages.length})
@@ -346,10 +356,7 @@ Please let me know how to proceed with payment and shipping.`;
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setLightboxOpen(false);
-                  setLightboxZoomed(false);
-                }}
+                onClick={closeLightbox}
                 className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-cream flex items-center justify-center transition cursor-pointer"
                 aria-label="Close gallery"
               >
@@ -359,14 +366,12 @@ Please let me know how to proceed with payment and shipping.`;
           </div>
 
           {/* Main Zoomable Image */}
-          <div
-            className="relative flex-1 w-full max-w-4xl flex items-center justify-center overflow-auto"
-            onClick={() => setLightboxZoomed((prev) => !prev)}
-          >
+          <div className="relative flex-1 w-full max-w-4xl flex items-center justify-center overflow-auto">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={activeLightboxImage}
               alt={`${product.name} enlarged view ${selectedImageIndex + 1}`}
+              onClick={() => setLightboxZoomed((prev) => !prev)}
               className={`max-h-[78vh] w-auto object-contain rounded-lg transition-transform duration-300 select-none ${
                 lightboxZoomed ? "scale-150 cursor-zoom-out" : "scale-100 cursor-zoom-in"
               }`}
@@ -376,12 +381,9 @@ Please let me know how to proceed with payment and shipping.`;
               <>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     setLightboxZoomed(false);
-                    setSelectedImageIndex(
-                      (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
-                    );
+                    selectSlide(selectedImageIndex - 1);
                   }}
                   aria-label="Previous gallery photo"
                   className="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 text-cream border border-white/20 flex items-center justify-center transition cursor-pointer"
@@ -390,12 +392,9 @@ Please let me know how to proceed with payment and shipping.`;
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     setLightboxZoomed(false);
-                    setSelectedImageIndex(
-                      (prev) => (prev + 1) % galleryImages.length
-                    );
+                    selectSlide(selectedImageIndex + 1);
                   }}
                   aria-label="Next gallery photo"
                   className="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 text-cream border border-white/20 flex items-center justify-center transition cursor-pointer"
@@ -407,11 +406,11 @@ Please let me know how to proceed with payment and shipping.`;
           </div>
 
           <p className="text-[11px] text-cream/60 pt-2">
-            Tap photo to toggle zoom • Press ESC to close
+            Tap photo to toggle zoom • Press ESC or tap outside to close
           </p>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </ModalDialog>
   );
 
   const renderPlaceholder = () => (
@@ -562,7 +561,7 @@ Please let me know how to proceed with payment and shipping.`;
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => handleThumbnailClick(idx)}
+                    onClick={() => selectSlide(idx)}
                     className={`relative w-16 h-20 flex-shrink-0 rounded-md overflow-hidden border-2 bg-sand/30 transition-all snap-start cursor-pointer ${
                       isActive
                         ? "border-gold shadow-sm scale-105"
@@ -608,6 +607,36 @@ Please let me know how to proceed with payment and shipping.`;
             <p className="text-sm text-taupe/70 mt-1.5 font-sans">
               Fabric: <span className="font-medium text-taupe/90">{product.fabric}</span>
             </p>
+            {initialReviewStats && (
+              <a
+                href="#reviews"
+                className="inline-flex items-center gap-1.5 mt-2 text-xs text-taupe/80 hover:text-gold transition-colors"
+              >
+                <div className="flex items-center gap-0.5 text-gold" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      className={`w-3.5 h-3.5 ${
+                        initialReviewStats.count > 0 &&
+                        star <= Math.round(initialReviewStats.average)
+                          ? "fill-gold text-gold"
+                          : "text-sand"
+                      }`}
+                    />
+                  ))}
+                </div>
+                {initialReviewStats.count > 0 ? (
+                  <span className="font-medium">
+                    {initialReviewStats.average.toFixed(1)} ({initialReviewStats.count}{" "}
+                    review{initialReviewStats.count === 1 ? "" : "s"})
+                  </span>
+                ) : (
+                  <span className="underline underline-offset-2">
+                    Be the first to review
+                  </span>
+                )}
+              </a>
+            )}
           </div>
 
           {/* Price Row */}
@@ -645,9 +674,9 @@ Please let me know how to proceed with payment and shipping.`;
           {product.sizes && product.sizes.length > 0 ? (
             <div className="pt-2">
               <div className="flex items-center justify-between mb-2.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-taupe">
+                <p id="pdp-size-label" className="text-xs font-semibold uppercase tracking-wider text-taupe">
                   Size: <span className="text-[#9A7432] capitalize">{selectedSize}</span>
-                </label>
+                </p>
                 <button
                   type="button"
                   onClick={() => setShowSizeGuide(true)}
@@ -656,7 +685,7 @@ Please let me know how to proceed with payment and shipping.`;
                   Size Guide
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2.5">
+              <div role="group" aria-labelledby="pdp-size-label" className="flex flex-wrap gap-2.5">
                 {product.sizes.map((size) => {
                   const isSelected = selectedSize === size;
                   return (
@@ -680,9 +709,9 @@ Please let me know how to proceed with payment and shipping.`;
           ) : (
             <div className="pt-2">
               <div className="flex items-center justify-between mb-2.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-taupe">
+                <p className="text-xs font-semibold uppercase tracking-wider text-taupe">
                   Size: <span className="text-[#9A7432] capitalize">Free Size</span>
-                </label>
+                </p>
                 <button
                   type="button"
                   onClick={() => setShowSizeGuide(true)}
@@ -697,10 +726,10 @@ Please let me know how to proceed with payment and shipping.`;
           {/* COLOR SELECTION */}
           {product.colors && product.colors.length > 0 && (
             <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-taupe block mb-2.5">
+              <p id="pdp-color-label" className="text-xs font-semibold uppercase tracking-wider text-taupe block mb-2.5">
                 Color: <span className="text-[#9A7432] capitalize">{selectedColor}</span>
-              </label>
-              <div className="flex flex-wrap gap-2.5">
+              </p>
+              <div role="group" aria-labelledby="pdp-color-label" className="flex flex-wrap gap-2.5">
                 {product.colors.map((color) => {
                   const isSelected = selectedColor === color;
                   const swatchHex = getColorSwatchHex(color);
@@ -735,9 +764,9 @@ Please let me know how to proceed with payment and shipping.`;
 
           {/* QUANTITY SECTION */}
           <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-taupe block mb-2.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-taupe block mb-2.5">
               Quantity
-            </label>
+            </p>
             <div className="flex items-center border border-sand rounded-md w-fit bg-cream shadow-2xs">
               <button
                 type="button"
@@ -935,7 +964,7 @@ Please let me know how to proceed with payment and shipping.`;
       </div>
 
       {/* REVIEWS SECTION */}
-      <section className="mt-16 border-t border-sand pt-12">
+      <section id="reviews" className="mt-16 border-t border-sand pt-12 scroll-mt-24">
         <ProductReviews productId={product.id} productSlug={product.slug} />
 
         <div className="mt-8">
@@ -1019,10 +1048,8 @@ Please let me know how to proceed with payment and shipping.`;
         category={product.category}
       />
 
-      {/* FULLSCREEN IMAGE ZOOM LIGHTBOX PORTAL */}
-      {mounted && typeof document !== "undefined"
-        ? createPortal(lightboxModal, document.body)
-        : null}
+      {/* FULLSCREEN IMAGE ZOOM LIGHTBOX */}
+      {lightboxModal}
     </div>
   );
 }

@@ -31,6 +31,7 @@ import {
   Tooltip,
 } from "recharts";
 import { useAuth } from "@/lib/auth-context";
+import { formatOrderCode } from "@/lib/orders-firestore";
 import { getDashboardStats, DashboardStats } from "@/lib/admin-stats";
 import {
   getRecentOrders,
@@ -504,13 +505,19 @@ export default function AdminDashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-sand/40">
                     {recentOrders.map((order) => {
+                      const orderCode = formatOrderCode(order);
                       return (
                         <tr
                           key={order.id}
                           className="hover:bg-beige/30 transition-colors"
                         >
                           <td className="py-3.5 px-5 font-mono text-xs font-semibold text-taupe">
-                            #{order.orderRef || order.id.slice(0, 8).toUpperCase()}
+                            <Link
+                              href={`/admin/orders?q=${encodeURIComponent(orderCode)}`}
+                              className="hover:text-gold underline-offset-2 hover:underline"
+                            >
+                              #{orderCode}
+                            </Link>
                           </td>
                           <td className="py-3.5 px-5 text-taupe font-medium">
                             {order.customerName ||

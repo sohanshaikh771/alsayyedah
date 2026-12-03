@@ -1,12 +1,28 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function BrandStorySlider({ images }: { images: string[] }) {
   const [current, setCurrent] = useState(0);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
 
-  const validImages = (images || []).filter((img) => Boolean(img && img.trim()));
+  const validImages = useMemo(
+    () =>
+      (images || []).filter(
+        (img) => Boolean(img && img.trim()) && !failedImages.includes(img)
+      ),
+    [images, failedImages]
+  );
+
+  // Clamp active slide index if image list shrinks
+  useEffect(() => {
+    if (validImages.length === 0) {
+      setCurrent(0);
+    } else if (current >= validImages.length) {
+      setCurrent(0);
+    }
+  }, [validImages.length, current]);
 
   useEffect(() => {
     if (validImages.length <= 1) return;
@@ -16,17 +32,25 @@ export default function BrandStorySlider({ images }: { images: string[] }) {
     return () => clearInterval(interval);
   }, [validImages.length]);
 
-  if (!validImages || validImages.length === 0) {
+  const handleImageError = (brokenUrl: string) => {
+    setFailedImages((prev) => (prev.includes(brokenUrl) ? prev : [...prev, brokenUrl]));
+  };
+
+  if (validImages.length === 0) {
     return null;
   }
+
+  const safeIndex = current < validImages.length ? current : 0;
+  const activeSrc = validImages[safeIndex];
 
   if (validImages.length === 1) {
     return (
       <div className="w-full max-w-lg aspect-[4/5] rounded-lg overflow-hidden shadow-xl relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={validImages[0]}
+          src={activeSrc}
           alt="ALSayyedah"
+          onError={() => handleImageError(activeSrc)}
           className="w-full h-full object-cover"
         />
       </div>
@@ -37,9 +61,10 @@ export default function BrandStorySlider({ images }: { images: string[] }) {
     <div className="w-full max-w-lg aspect-[4/5] rounded-lg overflow-hidden shadow-xl relative group">
       <AnimatePresence mode="wait">
         <motion.img
-          key={current}
-          src={validImages[current]}
-          alt={`ALSayyedah ${current + 1}`}
+          key={activeSrc}
+          src={activeSrc}
+          alt={`ALSayyedah ${safeIndex + 1}`}
+          onError={() => handleImageError(activeSrc)}
           className="absolute inset-0 w-full h-full object-cover"
           initial={{ opacity: 0, scale: 1.03 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -56,7 +81,7 @@ export default function BrandStorySlider({ images }: { images: string[] }) {
             type="button"
             onClick={() => setCurrent(i)}
             className={
-              i === current
+              i === safeIndex
                 ? "w-2 h-2 rounded-full bg-gold transition-all duration-300 cursor-pointer"
                 : "w-2 h-2 rounded-full bg-cream/50 hover:bg-cream transition-all duration-300 cursor-pointer"
             }

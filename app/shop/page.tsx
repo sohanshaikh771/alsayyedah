@@ -29,27 +29,43 @@ function getCategoryParam(
   return rawParam && rawParam !== "all" ? rawParam : "all";
 }
 
+function getQueryParam(
+  resolvedParams?: { [key: string]: string | string[] | undefined }
+): string {
+  const rawParam =
+    typeof resolvedParams?.q === "string"
+      ? resolvedParams.q.trim()
+      : Array.isArray(resolvedParams?.q)
+      ? resolvedParams.q[0]?.trim()
+      : undefined;
+
+  return rawParam || "";
+}
+
 export async function generateMetadata({
   searchParams,
 }: ShopPageProps): Promise<Metadata> {
   const resolvedParams =
     searchParams instanceof Promise ? await searchParams : searchParams;
   const activeCategory = getCategoryParam(resolvedParams);
+  const activeQuery = getQueryParam(resolvedParams);
 
-  const label =
-    activeCategory === "all"
-      ? "Shop Modest Collection"
-      : `${activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1)} Collection`;
+  const label = activeQuery
+    ? `Search: "${activeQuery}"`
+    : activeCategory === "all"
+    ? "Shop Modest Collection"
+    : `${activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1)} Collection`;
 
   const canonicalPath =
     activeCategory === "all"
       ? "/shop"
       : `/shop?c=${encodeURIComponent(activeCategory)}`;
 
-  const description =
-    activeCategory === "all"
-      ? "Explore our handcrafted collection of luxury Abayas, Burkhas, Niqabs & Hijabs. Pan-India delivery & COD available."
-      : `Shop premium handcrafted ${activeCategory} designs at ALSayyedah. Breathable modest fabrics with Pan-India delivery.`;
+  const description = activeQuery
+    ? `Browse modest fashion search results for "${activeQuery}" at ALSayyedah.`
+    : activeCategory === "all"
+    ? "Explore our handcrafted collection of luxury Abayas, Burkhas, Niqabs & Hijabs. Pan-India delivery & COD available."
+    : `Shop premium handcrafted ${activeCategory} designs at ALSayyedah. Breathable modest fabrics with Pan-India delivery.`;
 
   return {
     title: label,
@@ -57,6 +73,7 @@ export async function generateMetadata({
     alternates: {
       canonical: canonicalPath,
     },
+    ...(activeQuery ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title: `${label} | ALSayyedah`,
       description,
@@ -70,6 +87,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     searchParams instanceof Promise ? await searchParams : searchParams;
 
   const activeCategory = getCategoryParam(resolvedParams);
+  const activeQuery = getQueryParam(resolvedParams);
 
   const [categories, initialProducts] = await Promise.all([
     getActiveCategories().catch(() => []),
@@ -79,19 +97,29 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     ).catch(() => []),
   ]);
 
+  const querySuffix = activeQuery ? `q=${encodeURIComponent(activeQuery)}` : "";
+  const buildCategoryHref = (slug: string) => {
+    if (slug === "all") {
+      return querySuffix ? `/shop?${querySuffix}` : "/shop";
+    }
+    return querySuffix
+      ? `/shop?c=${encodeURIComponent(slug)}&${querySuffix}`
+      : `/shop?c=${encodeURIComponent(slug)}`;
+  };
+
   const filterOptions = [
-    { label: "All", value: "all", href: "/shop" },
+    { label: "All", value: "all", href: buildCategoryHref("all") },
     ...(categories.length > 0
       ? categories.map((cat) => ({
           label: cat.name,
           value: cat.slug,
-          href: `/shop?c=${cat.slug}`,
+          href: buildCategoryHref(cat.slug),
         }))
       : [
-          { label: "Abaya", value: "abaya", href: "/shop?c=abaya" },
-          { label: "Burkha", value: "burkha", href: "/shop?c=burkha" },
-          { label: "Niqab", value: "niqab", href: "/shop?c=niqab" },
-          { label: "Hijab", value: "hijab", href: "/shop?c=hijab" },
+          { label: "Abaya", value: "abaya", href: buildCategoryHref("abaya") },
+          { label: "Burkha", value: "burkha", href: buildCategoryHref("burkha") },
+          { label: "Niqab", value: "niqab", href: buildCategoryHref("niqab") },
+          { label: "Hijab", value: "hijab", href: buildCategoryHref("hijab") },
         ]),
   ];
 
@@ -114,7 +142,9 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
             {pageTitle}
           </h1>
           <p className="mt-2 text-sm text-taupe/75 font-sans">
-            Handcrafted modest designs delivered across India
+            {activeQuery
+              ? `Showing matches for "${activeQuery}" across handcrafted modest wear`
+              : "Handcrafted modest designs delivered across India"}
           </p>
         </div>
 
@@ -142,6 +172,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
         <Suspense fallback={<ProductGridSkeleton count={8} />}>
           <ProductGridClient
             category={activeCategory}
+            initialQuery={activeQuery}
             initialProducts={initialProducts}
           />
         </Suspense>

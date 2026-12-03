@@ -58,6 +58,20 @@ export type Order = {
   address?: OrderAddress;
 };
 
+/**
+ * Canonical order reference code used across Checkout, Receipt, Tracking, Account, and Admin.
+ */
+export function formatOrderCode(
+  order: Pick<Order, "id"> & { orderRef?: string | null }
+): string {
+  const ref = order.orderRef?.trim();
+  if (ref) {
+    const upper = ref.toUpperCase();
+    return upper.startsWith("ALS") ? upper : `ALS-${upper}`;
+  }
+  return `ALS-${order.id.slice(-6).toUpperCase()}`;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function createOrder(orderData: any) {
   // Recursive cleaner: replaces undefined with empty string

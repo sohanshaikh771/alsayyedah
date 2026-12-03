@@ -119,6 +119,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   const productSchema: Record<string, unknown> = {
     "@type": "Product",
+    url: productUrl,
     name: product.name,
     description:
       product.description?.trim() ||
@@ -204,6 +205,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             slug={resolvedParams.slug}
             initialProduct={product}
             initialRelated={initialRelated}
+            initialReviewStats={reviewStats}
           />
         </Suspense>
       </main>

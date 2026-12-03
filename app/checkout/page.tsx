@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldCheck, ChevronLeft, ChevronDown, ChevronUp, Tag, X, Gift } from "lucide-react";
@@ -36,6 +36,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { items, totalPrice, clearCart } = useCart();
   const { user } = useAuth();
+  const orderCompletedRef = useRef(false);
 
   const [mounted, setMounted] = useState(false);
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
@@ -47,13 +48,14 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [saveAddressForFuture, setSaveAddressForFuture] = useState(true);
 
-  // Form State (6 required fields only)
+  // Form State (6 required fields + optional tailoring/delivery note)
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [pincode, setPincode] = useState("");
+  const [notes, setNotes] = useState("");
 
   // Validation Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -150,12 +152,12 @@ export default function CheckoutPage() {
     return () => unsubscribe();
   }, [user]);
 
-  // Cart Guard: redirect if empty once mounted
+  // Cart Guard: redirect if empty once mounted (skip once order succeeds or during submit)
   useEffect(() => {
-    if (mounted && items.length === 0) {
+    if (mounted && items.length === 0 && !orderCompletedRef.current && !isSubmitting) {
       router.replace("/cart");
     }
-  }, [mounted, items, router]);
+  }, [mounted, items, router, isSubmitting]);
 
   // Pre-fill user details if logged in (fallback if no saved addresses)
   useEffect(() => {
@@ -427,6 +429,7 @@ export default function CheckoutPage() {
           city: city.trim(),
           state: state.trim(),
           pincode: pincode.replace(/\D/g, ""),
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
         },
         orderRef,
       };
@@ -473,12 +476,13 @@ export default function CheckoutPage() {
         }).catch((err) => console.error("Background save address failed:", err));
       }
 
-      // 6. Clear cart only after order saved, then show dedicated order receipt
+      // 6. Clear cart only after locking redirect guard, then show dedicated order receipt
+      orderCompletedRef.current = true;
       clearCart();
       toast.success("Order placed! Send confirmation on WhatsApp.", {
         id: "checkout-order",
       });
-      router.push(`/order-success/${orderDoc.id}`);
+      router.replace(`/order-success/${orderDoc.id}`);
     } catch (err) {
       console.error("Order submission failed:", err);
       toast.error(
@@ -915,6 +919,26 @@ export default function CheckoutPage() {
                   {errors.pincode && (
                     <p className="text-xs text-red-600 mt-1">{errors.pincode}</p>
                   )}
+                </div>
+
+                {/* Optional Delivery / Abaya Length Note */}
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="checkout-notes"
+                    className="block text-xs font-semibold uppercase tracking-wider text-taupe mb-1.5"
+                  >
+                    Delivery or Length Tailoring Note{" "}
+                    <span className="text-taupe/55 font-normal lowercase">(optional)</span>
+                  </label>
+                  <textarea
+                    id="checkout-notes"
+                    rows={2}
+                    maxLength={250}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="e.g. Standard 56&quot; abaya length, call before delivery, landmark..."
+                    className="w-full bg-beige/40 border border-sand rounded px-4 py-2.5 text-base sm:text-sm text-taupe placeholder:text-taupe/45 focus:border-gold focus:outline-none transition-colors resize-y"
+                  />
                 </div>
 
                 {/* Save this address for future orders (if logged in and entering new address) */}

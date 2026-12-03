@@ -97,12 +97,46 @@ export function listenReviewsByProduct(
   };
 }
 
-export function listenAllReviews(callback: (reviews: Review[]) => void) {
-  const q = query(collection(db, "reviews"), orderBy("createdAt", "desc"));
-  return onSnapshot(q, (snap) => {
-    const reviews = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Review));
-    callback(reviews);
-  });
+export function listenAllReviews(
+  callback: (reviews: Review[]) => void,
+  onError?: (error: unknown) => void
+) {
+  const colRef = collection(db, "reviews");
+  const q = query(colRef, orderBy("createdAt", "desc"));
+  let fallbackUnsub: (() => void) | null = null;
+
+  const unsubscribe = onSnapshot(
+    q,
+    (snap) => {
+      const reviews = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Review));
+      callback(reviews);
+    },
+    (err) => {
+      console.warn("listenAllReviews ordered query failed, falling back:", err);
+      fallbackUnsub = onSnapshot(
+        colRef,
+        (fallbackSnap) => {
+          const reviews = fallbackSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as Review))
+            .sort((a, b) => {
+              const tA = a.createdAt?.toMillis?.() || (a.createdAt?.seconds || 0) * 1000 || 0;
+              const tB = b.createdAt?.toMillis?.() || (b.createdAt?.seconds || 0) * 1000 || 0;
+              return tB - tA;
+            });
+          callback(reviews);
+        },
+        (fallbackErr) => {
+          console.error("listenAllReviews fallback failed:", fallbackErr);
+          if (onError) onError(fallbackErr);
+        }
+      );
+    }
+  );
+
+  return () => {
+    unsubscribe();
+    if (fallbackUnsub) fallbackUnsub();
+  };
 }
 
 export async function getApprovedReviews(maxCount = 6): Promise<Review[]> {

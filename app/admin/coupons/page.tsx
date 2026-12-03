@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Plus, Copy, Check, Trash2, Pencil, Loader2, X } from "lucide-react";
+import { Plus, Copy, Check, Trash2, Pencil, Loader2, X, Search, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 import ConfirmModal from "@/components/ConfirmModal";
+import ModalDialog from "@/components/ModalDialog";
 import {
   listenCoupons,
   createCoupon,
   updateCoupon,
   deleteCoupon,
+  getTodayIST,
+  getDateOffsetIST,
   Coupon,
 } from "@/lib/coupons-firestore";
 
@@ -24,19 +27,14 @@ interface CouponFormData {
 }
 
 const getDefaultFormData = (): CouponFormData => {
-  const today = new Date().toISOString().split("T")[0];
-  const future = new Date();
-  future.setDate(future.getDate() + 30);
-  const thirtyDaysLater = future.toISOString().split("T")[0];
-
   return {
     code: "",
     type: "percentage",
     value: 10,
     minOrder: 0,
     maxUses: 0,
-    validFrom: today,
-    validTill: thirtyDaysLater,
+    validFrom: getTodayIST(),
+    validTill: getDateOffsetIST(30),
     active: true,
   };
 };
@@ -58,6 +56,10 @@ function formatDisplayDate(iso: string) {
 export default function AdminCouponsPage() {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrySeed, setRetrySeed] = useState<number>(0);
+  const [couponScope, setCouponScope] = useState<"all" | "store" | "welcome">("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [showModal, setShowModal] = useState<boolean>(false);
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [formData, setFormData] = useState<CouponFormData>(getDefaultFormData());
@@ -68,17 +70,26 @@ export default function AdminCouponsPage() {
   const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
-    const unsubscribe = listenCoupons((data) => {
-      setCoupons(data);
-      setLoading(false);
-    });
+    setLoading(true);
+    setLoadError(null);
+    const unsubscribe = listenCoupons(
+      (data) => {
+        setCoupons(data);
+        setLoadError(null);
+        setLoading(false);
+      },
+      () => {
+        setLoadError("Unable to load coupons right now. Check connection or permissions and retry.");
+        setLoading(false);
+      }
+    );
 
     return () => {
       if (typeof unsubscribe === "function") {
         unsubscribe();
       }
     };
-  }, []);
+  }, [retrySeed]);
 
   const handleOpenCreate = () => {
     setEditingCoupon(null);
@@ -207,6 +218,18 @@ export default function AdminCouponsPage() {
     }
   };
 
+  const filteredCoupons = coupons.filter((c) => {
+    if (couponScope === "store" && c.isWelcomeCoupon) return false;
+    if (couponScope === "welcome" && !c.isWelcomeCoupon) return false;
+    if (
+      searchQuery.trim() &&
+      !c.code.toLowerCase().includes(searchQuery.trim().toLowerCase())
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-6 max-w-5xl">
       {/* Header */}
@@ -230,11 +253,82 @@ export default function AdminCouponsPage() {
         </button>
       </div>
 
+      {/* Search & Scope Filter */}
+      {!loading && !loadError && coupons.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="w-4 h-4 text-taupe/45 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search coupon code..."
+              aria-label="Search coupon code"
+              className="w-full pl-9 pr-8 py-2 bg-cream border border-sand rounded-md text-sm text-taupe placeholder:text-taupe/45 focus:border-gold focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear coupon search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-taupe/50 hover:text-taupe cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {(
+              [
+                { id: "all", label: `All (${coupons.length})` },
+                {
+                  id: "store",
+                  label: `Promo Codes (${coupons.filter((c) => !c.isWelcomeCoupon).length})`,
+                },
+                {
+                  id: "welcome",
+                  label: `Welcome (${coupons.filter((c) => Boolean(c.isWelcomeCoupon)).length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCouponScope(tab.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  couponScope === tab.id
+                    ? "bg-taupe text-cream"
+                    : "border border-sand text-taupe bg-cream hover:border-gold"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Coupons List */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 text-taupe space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-gold" />
           <p className="font-serif text-base">Loading coupons...</p>
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="py-12 px-6 text-center bg-red-50/70 border border-red-200 rounded-md space-y-3"
+        >
+          <AlertTriangle className="w-7 h-7 text-red-600 mx-auto" />
+          <p className="font-serif text-lg text-taupe">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setRetrySeed((s) => s + 1)}
+            className="px-4 py-2 bg-taupe text-cream rounded-md text-xs font-medium uppercase tracking-wider hover:bg-gold transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       ) : coupons.length === 0 ? (
         <div className="py-16 text-center bg-cream border border-sand rounded-md">
@@ -243,9 +337,16 @@ export default function AdminCouponsPage() {
             Click &quot;+ Create Coupon&quot; to add your first promotional discount.
           </p>
         </div>
+      ) : filteredCoupons.length === 0 ? (
+        <div className="py-12 text-center bg-cream border border-sand rounded-md">
+          <p className="font-serif text-lg text-taupe">No matching coupons</p>
+          <p className="text-xs text-taupe/65 mt-1">
+            Try clearing the search query or switching filter tabs.
+          </p>
+        </div>
       ) : (
         <div className="space-y-3">
-          {coupons.map((coupon) => {
+          {filteredCoupons.map((coupon) => {
             const isCopied = copiedId === coupon.id;
             const discountLabel =
               coupon.type === "percentage"
@@ -368,14 +469,21 @@ export default function AdminCouponsPage() {
       )}
 
       {/* Modal for Add / Edit */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-cream rounded-lg border border-sand shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto space-y-4">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-sand">
-              <h3 className="font-serif text-2xl text-taupe">
-                {editingCoupon ? "Edit Coupon" : "Create Coupon"}
-              </h3>
+      <ModalDialog
+        open={showModal}
+        onClose={() => {
+          if (!saving) setShowModal(false);
+        }}
+        labelledBy="coupon-modal-title"
+        allowLightDismiss={!saving}
+        className="m-auto p-0 bg-cream rounded-lg border border-sand shadow-xl w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto backdrop:bg-black/50 backdrop:backdrop-blur-xs open:block"
+      >
+        <div className="p-6 space-y-4">
+          {/* Modal Header */}
+          <div className="flex items-center justify-between pb-3 border-b border-sand">
+            <h3 id="coupon-modal-title" className="font-serif text-2xl text-taupe">
+              {editingCoupon ? "Edit Coupon" : "Create Coupon"}
+            </h3>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
@@ -576,9 +684,8 @@ export default function AdminCouponsPage() {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </ModalDialog>
 
       <ConfirmModal
         isOpen={Boolean(couponToDelete)}

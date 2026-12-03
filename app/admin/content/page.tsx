@@ -7,7 +7,7 @@ import {
   defaultContent,
   SiteContent,
 } from "@/lib/content-firestore";
-import { Loader2, Check, Sparkles } from "lucide-react";
+import { Loader2, Check, Sparkles, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 import ImageUploader from "@/components/ImageUploader";
 
@@ -18,20 +18,22 @@ export default function AdminContentPage() {
   const [saving, setSaving] = useState<boolean>(false);
   const [saved, setSaved] = useState<boolean>(false);
 
-  useEffect(() => {
-    async function loadContent() {
-      try {
-        const data = await getSiteContentOrThrow();
-        setContent(data);
-        setLoadFailed(false);
-      } catch (err) {
-        console.error("Failed to load site content:", err);
-        setLoadFailed(true);
-        toast.error("Failed to load existing site content — saving disabled.");
-      } finally {
-        setLoading(false);
-      }
+  const loadContent = async () => {
+    setLoading(true);
+    try {
+      const data = await getSiteContentOrThrow();
+      setContent(data);
+      setLoadFailed(false);
+    } catch (err) {
+      console.error("Failed to load site content:", err);
+      setLoadFailed(true);
+      toast.error("Failed to load existing site content — saving disabled.");
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadContent();
   }, []);
 
@@ -84,8 +86,8 @@ export default function AdminContentPage() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className={`px-6 py-2 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+            disabled={saving || loadFailed}
+            className={`px-6 py-2 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
               saved
                 ? "bg-emerald-700 text-white"
                 : "bg-taupe text-cream hover:bg-gold"
@@ -107,6 +109,27 @@ export default function AdminContentPage() {
           </button>
         </div>
       </div>
+
+      {loadFailed && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <span>
+              Could not load your current homepage content from Firestore. Saving is disabled so live content is not overwritten.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={loadContent}
+            className="px-4 py-1.5 bg-red-700 text-white rounded text-xs font-medium hover:bg-red-800 transition-colors shrink-0 cursor-pointer"
+          >
+            Retry Load
+          </button>
+        </div>
+      )}
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* 1. HERO SECTION */}
@@ -173,7 +196,7 @@ export default function AdminContentPage() {
                 maxImages={4}
               />
               <p className="text-xs text-taupe/60 mt-2 font-sans">
-                Upload 1-4 images for the hero section (right side on desktop, below text on mobile). They will auto-slide every 5 seconds. Recommended: 800x1000px portrait orientation.
+                Upload 1-4 images for the hero section (editorial showcase on desktop, full-bleed hero backdrop on mobile). They will auto-slide every 5 seconds. Recommended: 800x1000px portrait orientation.
               </p>
             </div>
           </div>
@@ -321,8 +344,8 @@ export default function AdminContentPage() {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            disabled={saving}
-            className={`px-8 py-3 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+            disabled={saving || loadFailed}
+            className={`px-8 py-3 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
               saved
                 ? "bg-emerald-700 text-white"
                 : "bg-taupe text-cream hover:bg-gold"

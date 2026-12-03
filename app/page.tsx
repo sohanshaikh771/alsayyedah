@@ -76,7 +76,7 @@ export default async function Home() {
         url: "https://alsayyedah.us.ci",
         potentialAction: {
           "@type": "SearchAction",
-          target: "https://alsayyedah.us.ci/shop?c={search_term_string}",
+          target: "https://alsayyedah.us.ci/shop?q={search_term_string}",
           "query-input": "required name=search_term_string",
         },
       },

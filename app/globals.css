@@ -107,3 +107,13 @@ body {
   pointer-events: none !important;
 }
 
+/* Native <dialog> modal scroll containment (prevents background scroll chaining) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+

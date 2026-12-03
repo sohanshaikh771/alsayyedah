@@ -18,6 +18,7 @@ export default function CategoryGrid({
   const hasInitial = Boolean(initialCategories && initialCategories.length > 0);
   const [categories, setCategories] = useState<Category[]>(initialCategories || []);
   const [loading, setLoading] = useState(!hasInitial);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (hasInitial) return;
@@ -84,14 +85,14 @@ export default function CategoryGrid({
                   overflow-hidden cursor-pointer block border 
                   border-sand/50 hover:border-gold transition"
               >
-                {cat.image ? (
+                {cat.image && !failedImages[cat.id] ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={cat.image}
                     alt={cat.name}
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, [cat.id]: true }))
+                    }
                     className="w-full h-full object-cover 
                       group-hover:scale-105 transition duration-700"
                   />

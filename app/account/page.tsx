@@ -28,7 +28,7 @@ import OrderCardSkeleton from "@/components/skeletons/OrderCardSkeleton";
 import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
 import toast from "react-hot-toast";
-import { OrderItem } from "@/lib/orders-firestore";
+import { OrderItem, formatOrderCode } from "@/lib/orders-firestore";
 import { getUserCoupons, generateWelcomeCoupon, getTodayIST, Coupon } from "@/lib/coupons-firestore";
 import {
   Address,
@@ -878,10 +878,7 @@ function AccountContent() {
                   <div className="space-y-4">
                     {orders.map((order) => {
                       const badge = getStatusBadge(order.status);
-                      const rawCode = order.orderRef
-                        ? order.orderRef.replace(/[^A-Za-z0-9]/g, "")
-                        : order.id;
-                      const orderNum = rawCode.slice(-6).toUpperCase();
+                      const orderCode = formatOrderCode(order);
 
                       return (
                         <div
@@ -893,7 +890,7 @@ function AccountContent() {
                             <div>
                               <div className="flex items-center gap-2">
                                 <span className="font-medium text-taupe text-base">
-                                  Order #ALS{orderNum}
+                                  Order #{orderCode}
                                 </span>
                               </div>
                               <span className="text-xs text-taupe/60 mt-0.5 block">
@@ -1194,13 +1191,13 @@ function AccountContent() {
                           }`}
                         >
                           {/* Top Right Ribbon / Badge */}
-                          <div
+                            <div
                             className={`absolute top-0 right-0 text-xs px-3 py-1 rounded-bl-lg font-semibold tracking-wide ${
                               isExpired
                                 ? "bg-rose-600 text-white"
                                 : isUsed
-                                ? "bg-stone-500 text-white"
-                                : "bg-gold text-white"
+                                ? "bg-stone-600 text-white"
+                                : "bg-[#8C6828] text-cream"
                             }`}
                           >
                             {isExpired
@@ -1218,6 +1215,8 @@ function AccountContent() {
                             <p className="text-sm text-taupe/70 mt-1">
                               {coupon.isWelcomeCoupon
                                 ? "Get 10% off on your first order."
+                                : coupon.type === "fixed"
+                                ? `Get ₹${coupon.value} off on your purchase.`
                                 : `Get ${coupon.value}% off on your purchase.`}
                             </p>
                           </div>

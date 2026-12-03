@@ -16,12 +16,13 @@ import {
   Loader2,
   AlertTriangle,
   X,
+  Printer,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/lib/auth-context";
 import { db } from "@/lib/firebase";
-import { Order, updateOrderStatus } from "@/lib/orders-firestore";
+import { Order, formatOrderCode, updateOrderStatus } from "@/lib/orders-firestore";
 import {
   defaultSettings,
   listenStoreSettings,
@@ -204,14 +205,16 @@ export default function OrderDetailPage() {
           <Loader2 className="w-8 h-8 animate-spin text-gold mb-3" />
           <p className="font-serif text-xl text-taupe">Loading order details...</p>
         </main>
+        <div className="print:hidden">
         <Footer />
+      </div>
       </div>
     );
   }
 
   if (!order) return null;
 
-  const shortId = order.id.slice(-6).toUpperCase();
+  const orderCode = formatOrderCode(order);
   const status = (order.status || "PENDING").toUpperCase();
   const isCancelled = status === "CANCELLED";
   const currentStep = getStepIndex(status);
@@ -258,17 +261,31 @@ export default function OrderDetailPage() {
   const waNumber = (settings.whatsappNumber || "919925837795").replace(/[^0-9]/g, "");
   const storeName = settings.storeName || "ALSayyedah";
   const whatsappMessage = encodeURIComponent(
-    `Hi ${storeName}, I need help with my order #ALS${shortId}`
+    `Hi ${storeName}, I need help with my order #${orderCode}`
   );
   const whatsappUrl = `https://wa.me/${waNumber}?text=${whatsappMessage}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
-      <Navbar />
+      <div className="print:hidden">
+        <Navbar />
+      </div>
 
       <main className="flex-1 max-w-3xl mx-auto px-4 py-10 sm:py-12 w-full">
+        {/* Print-Only Brand Header */}
+        <div className="hidden print:flex items-center justify-between border-b border-taupe/30 pb-4 mb-6">
+          <div>
+            <p className="font-serif text-2xl font-semibold text-taupe">{storeName}</p>
+            <p className="text-xs text-taupe/70">Order Invoice &bull; {settings.email || "hello@alsayyedah.us.ci"}</p>
+          </div>
+          <div className="text-right text-xs text-taupe/80 font-mono">
+            <p className="font-semibold">#{orderCode}</p>
+            <p>{formatFullDate(order.createdAt)}</p>
+          </div>
+        </div>
+
         {/* 1. Back Link */}
-        <div className="mb-6">
+        <div className="mb-6 print:hidden flex items-center justify-between gap-3 flex-wrap">
           <Link
             href="/account"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-taupe hover:text-gold transition-colors"
@@ -276,12 +293,20 @@ export default function OrderDetailPage() {
             <ChevronLeft className="w-4 h-4" />
             <span>Back to My Orders</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-sand bg-beige/60 text-taupe rounded-md hover:border-gold hover:text-gold transition-colors cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Receipt</span>
+          </button>
         </div>
 
         {/* 2. Header */}
         <div className="mb-6">
           <h1 className="font-serif text-3xl sm:text-4xl text-taupe font-medium">
-            Order #ALS{shortId}
+            Order #{orderCode}
           </h1>
           <p className="text-sm text-taupe/60 mt-1">
             Placed on {formatFullDate(order.createdAt)}
@@ -503,7 +528,7 @@ export default function OrderDetailPage() {
         </section>
 
         {/* 10. Bottom Action Buttons */}
-        <div className="mt-8 flex flex-col sm:flex-row gap-3">
+        <div className="mt-8 flex flex-col sm:flex-row gap-3 print:hidden">
           <a
             href={whatsappUrl}
             target="_blank"
@@ -561,7 +586,7 @@ export default function OrderDetailPage() {
                   id="cancel-order-title"
                   className="font-serif text-xl text-taupe font-medium"
                 >
-                  Cancel Order #ALS{shortId}?
+                  Cancel Order #{orderCode}?
                 </h3>
                 <p className="text-sm text-taupe/75 mt-1.5 leading-relaxed">
                   Are you sure you want to cancel this order? Once cancelled, your order will not be dispatched.
@@ -598,7 +623,9 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      <Footer />
+      <div className="print:hidden">
+        <Footer />
+      </div>
     </div>
   );
 }

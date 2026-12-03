@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
-import { listenBanners, Banner } from "@/lib/banners-firestore";
+import { listenBanners, filterActiveBanners, Banner } from "@/lib/banners-firestore";
 
 export default function BannerStrip() {
   const [banners, setBanners] = useState<Banner[]>([]);
@@ -36,24 +36,7 @@ export default function BannerStrip() {
   }, []);
 
   // Filter top banners: active, position === "top", date range valid, not dismissed
-  const activeTopBanners = banners.filter((b) => {
-    if (!b.active || b.position !== "top") return false;
-    if (dismissedIds.includes(b.id)) return false;
-
-    const now = new Date();
-
-    if (b.startDate) {
-      const start = new Date(b.startDate);
-      if (!isNaN(start.getTime()) && now < start) return false;
-    }
-
-    if (b.endDate) {
-      const end = new Date(b.endDate);
-      if (!isNaN(end.getTime()) && now > end) return false;
-    }
-
-    return true;
-  });
+  const activeTopBanners = filterActiveBanners(banners, "top", dismissedIds);
 
   // Rotate if multiple active banners
   useEffect(() => {

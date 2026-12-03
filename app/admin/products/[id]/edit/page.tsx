@@ -15,13 +15,14 @@ export default function EditProductPage() {
   const [product, setProduct] = useState<Partial<ProductFormData> | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [notFound, setNotFound] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadProduct = async () => {
     if (!id) return;
-
-    async function fetchProduct() {
-      try {
-        setLoading(true);
+    try {
+      setLoading(true);
+      setLoadError(null);
+      setNotFound(false);
         const docRef = doc(db, "products", id);
         const docSnap = await getDoc(docRef);
 
@@ -47,13 +48,15 @@ export default function EditProductPage() {
         }
       } catch (err) {
         console.error("Failed to load product for editing:", err);
-        setNotFound(true);
+        setLoadError("Unable to load this product. Please check your connection and try again.");
       } finally {
         setLoading(false);
       }
-    }
+    };
 
-    fetchProduct();
+  useEffect(() => {
+    loadProduct();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   if (loading) {
@@ -62,6 +65,30 @@ export default function EditProductPage() {
         <div className="bg-white border border-sand rounded-xl p-16 flex flex-col items-center justify-center text-center">
           <div className="w-8 h-8 border-2 border-gold border-t-transparent rounded-full animate-spin mb-4" />
           <p className="text-taupe font-medium">Loading product details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="max-w-lg mx-auto py-16 text-center space-y-4">
+        <h1 className="font-serif text-2xl text-taupe">Failed to Load Product</h1>
+        <p className="text-sm text-taupe/75">{loadError}</p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={loadProduct}
+            className="px-5 py-2.5 bg-taupe text-cream rounded-md text-xs font-medium uppercase tracking-wider hover:bg-gold transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+          <Link
+            href="/admin/products"
+            className="px-5 py-2.5 border border-sand text-taupe rounded-md text-xs font-medium uppercase tracking-wider hover:border-gold transition-colors"
+          >
+            Back to Products
+          </Link>
         </div>
       </div>
     );

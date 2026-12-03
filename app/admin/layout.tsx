@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -27,8 +27,29 @@ interface AdminLayoutProps {
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const pathname = usePathname();
   const { user, logout } = useAuth();
+
+  // Close mobile drawer with Escape and lock background scroll while open
+  useEffect(() => {
+    if (!sidebarOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [sidebarOpen]);
 
   const navItems = [
     { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
@@ -56,7 +77,10 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
         {/* Left Sidebar (w-64, hidden on mobile, shown via toggle) */}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-sand flex flex-col transition-transform duration-300 ease-in-out md:translate-x-0 ${
+          role={sidebarOpen ? "dialog" : undefined}
+          aria-modal={sidebarOpen ? true : undefined}
+          aria-label="Admin navigation"
+          className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-sand flex flex-col transition-transform duration-300 ease-in-out md:translate-x-0 print:hidden ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
@@ -74,8 +98,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setSidebarOpen(false)}
-              className="p-1.5 text-taupe/70 hover:text-taupe md:hidden rounded hover:bg-beige"
+              className="p-2 text-taupe/70 hover:text-taupe md:hidden rounded hover:bg-beige min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
               aria-label="Close sidebar"
             >
               <X className="w-5 h-5" />
@@ -119,12 +144,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         </aside>
 
         {/* Main Section */}
-        <div className="flex-1 md:pl-64 flex flex-col min-w-0 min-h-screen">
+        <div className="flex-1 md:pl-64 print:pl-0 flex flex-col min-w-0 min-h-screen">
           {/* Top Bar */}
-          <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-sand px-4 sm:px-8 flex items-center justify-between">
+          <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-sand px-4 sm:px-8 flex items-center justify-between print:hidden">
             <div className="flex items-center space-x-3">
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
+                aria-expanded={sidebarOpen}
                 className="p-2.5 text-taupe hover:text-gold md:hidden focus:outline-none rounded hover:bg-beige transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                 aria-label="Open sidebar"
               >
@@ -145,7 +172,16 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
               </Link>
 
               <button
-                onClick={() => logout()}
+                type="button"
+                onClick={async () => {
+                  setLogoutError(null);
+                  try {
+                    await logout();
+                  } catch (err) {
+                    console.error("Admin logout failed:", err);
+                    setLogoutError("Unable to sign out right now. Please try again.");
+                  }
+                }}
                 className="flex items-center space-x-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-taupe/80 hover:text-red-700 rounded-md hover:bg-beige transition-colors min-h-[38px] cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -156,6 +192,21 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
           {/* Main content area */}
           <main className="flex-1 p-4 sm:p-6 md:p-8 bg-cream min-w-0 overflow-x-hidden">
+            {logoutError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-3 px-4 py-2.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md"
+              >
+                <span>{logoutError}</span>
+                <button
+                  type="button"
+                  onClick={() => setLogoutError(null)}
+                  className="text-xs font-medium underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             {children}
           </main>
         </div>

@@ -28,6 +28,7 @@ export default function CartDrawer() {
     useCart();
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
   const [mounted, setMounted] = useState(false);
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setMounted(true);
@@ -191,10 +192,11 @@ export default function CartDrawer() {
               <>
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
                   {items.map((item) => {
+                    const thumbKey = `${item.productId}-${item.size}-${item.color}`;
                     const productHref = item.slug ? `/product/${item.slug}` : "/shop";
                     return (
                       <div
-                        key={`${item.productId}-${item.size}-${item.color}`}
+                        key={thumbKey}
                         className="flex gap-3.5 p-3 rounded-xl bg-beige/70 border border-sand/60"
                       >
                         <Link
@@ -202,14 +204,17 @@ export default function CartDrawer() {
                           onClick={closeCart}
                           className="flex-shrink-0 w-16 h-20 rounded-lg overflow-hidden border border-sand/60 hover:opacity-90 transition-opacity bg-sand/30 flex items-center justify-center"
                         >
-                          {item.image ? (
+                          {item.image && !failedThumbs[thumbKey] ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={item.image}
                               alt={item.name}
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
+                              onError={() =>
+                                setFailedThumbs((prev) => ({
+                                  ...prev,
+                                  [thumbKey]: true,
+                                }))
+                              }
                               className="w-full h-full object-cover"
                             />
                           ) : (
@@ -266,6 +271,9 @@ export default function CartDrawer() {
                               </span>
                               <button
                                 type="button"
+                                disabled={
+                                  typeof item.maxStock === "number" && item.qty >= item.maxStock
+                                }
                                 onClick={() =>
                                   updateQty(
                                     item.productId,
@@ -275,7 +283,7 @@ export default function CartDrawer() {
                                   )
                                 }
                                 aria-label={`Increase quantity for ${item.name}`}
-                                className="w-9 h-9 flex items-center justify-center text-taupe hover:text-gold cursor-pointer"
+                                className="w-9 h-9 flex items-center justify-center text-taupe hover:text-gold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                               </button>

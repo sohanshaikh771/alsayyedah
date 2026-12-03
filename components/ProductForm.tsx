@@ -14,6 +14,7 @@ import { db } from "@/lib/firebase";
 import { Loader2, CheckCircle2 } from "lucide-react";
 import ImageUploader from "./ImageUploader";
 import { getActiveCategories, Category } from "@/lib/categories-firestore";
+import { getProductBySlug } from "@/lib/products-firestore";
 
 export interface ProductFormData {
   name: string;
@@ -35,7 +36,19 @@ interface ProductFormProps {
   productId?: string;
 }
 
-const AVAILABLE_SIZES = ["S", "M", "L", "XL", "XXL", "Free"];
+const AVAILABLE_SIZES = [
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "52",
+  "54",
+  "56",
+  "58",
+  "60",
+  "Free Size",
+];
 
 export default function ProductForm({
   initialData,
@@ -140,11 +153,21 @@ export default function ProductForm({
     );
   };
 
+  const handleSlugBlur = () => {
+    const normalized = generateSlug(slug || name);
+    if (normalized) {
+      setSlug(normalized);
+    }
+  };
+
   const validate = () => {
     const newErrors: { [key: string]: string } = {};
 
     if (!name.trim()) newErrors.name = "Product name is required";
-    if (!slug.trim()) newErrors.slug = "Product slug is required";
+    const normalizedSlug = generateSlug(slug.trim() || name.trim());
+    if (!slug.trim() || !normalizedSlug) {
+      newErrors.slug = "Please enter a valid URL slug (letters/numbers)";
+    }
     if (!category.trim()) newErrors.category = "Category is required";
     if (price === "" || isNaN(Number(price)) || Number(price) < 0) {
       newErrors.price = "Valid price is required (>= 0)";
@@ -178,7 +201,30 @@ export default function ProductForm({
       .map((col) => col.trim())
       .filter((col) => col.length > 0);
 
-    const finalSlug = slug.trim() || generateSlug(name);
+    const finalSlug = generateSlug(slug.trim() || name.trim());
+    if (!finalSlug) {
+      setErrors((prev) => ({
+        ...prev,
+        slug: "Please enter a valid URL slug.",
+      }));
+      setSubmitting(false);
+      return;
+    }
+    setSlug(finalSlug);
+
+    try {
+      const existingBySlug = await getProductBySlug(finalSlug);
+      if (existingBySlug && existingBySlug.id !== productId) {
+        setErrors((prev) => ({
+          ...prev,
+          slug: `Slug "${finalSlug}" is already used by "${existingBySlug.name}". Please pick another slug.`,
+        }));
+        setSubmitting(false);
+        return;
+      }
+    } catch (slugCheckErr) {
+      console.warn("Unable to verify slug uniqueness before saving:", slugCheckErr);
+    }
 
     const productPayload = {
       name: name.trim(),
@@ -265,6 +311,7 @@ export default function ProductForm({
             type="text"
             value={slug}
             onChange={handleSlugChange}
+            onBlur={handleSlugBlur}
             placeholder="e.g. noor-embroidered-abaya"
             className="w-full bg-cream border border-sand rounded-md px-3 py-2.5 text-base sm:text-sm min-h-[44px] text-taupe placeholder:text-taupe/40 focus:border-gold focus:outline-none transition-colors"
           />
@@ -426,12 +473,18 @@ export default function ProductForm({
           )}
         </div>
         <div className="flex flex-wrap gap-2.5">
-          {AVAILABLE_SIZES.map((size) => {
+          {Array.from(
+            new Set([
+              ...AVAILABLE_SIZES,
+              ...selectedSizes.filter((s) => !AVAILABLE_SIZES.includes(s)),
+            ])
+          ).map((size) => {
             const isSelected = selectedSizes.includes(size);
             return (
               <button
                 key={size}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => toggleSize(size)}
                 className={
                   isSelected

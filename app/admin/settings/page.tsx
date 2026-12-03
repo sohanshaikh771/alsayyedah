@@ -8,7 +8,7 @@ import {
   updateStoreSettings,
 } from "@/lib/settings-firestore";
 import toast from "react-hot-toast";
-import { Save, Loader2, Check, Store, Share2, Truck } from "lucide-react";
+import { Save, Loader2, Check, Store, Share2, Truck, AlertTriangle } from "lucide-react";
 
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState<boolean>(true);
@@ -17,7 +17,8 @@ export default function AdminSettingsPage() {
   const [saved, setSaved] = useState<boolean>(false);
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
 
-  useEffect(() => {
+  const loadSettings = () => {
+    setLoading(true);
     getStoreSettingsOrThrow()
       .then((data) => {
         setSettings(data);
@@ -29,6 +30,10 @@ export default function AdminSettingsPage() {
         toast.error("Failed to load live settings — saving disabled to prevent overwrite.");
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadSettings();
   }, []);
 
   const handleSave = async (e?: React.FormEvent) => {
@@ -98,8 +103,8 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className={`px-6 py-2 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+            disabled={saving || loadFailed}
+            className={`px-6 py-2 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
               saved
                 ? "bg-emerald-700 text-white"
                 : "bg-taupe text-cream hover:bg-gold"
@@ -124,6 +129,27 @@ export default function AdminSettingsPage() {
           </button>
         </div>
       </div>
+
+      {loadFailed && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <span>
+              Could not load your current settings from Firestore. Saving is disabled so existing values are not overwritten with defaults.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={loadSettings}
+            className="px-4 py-1.5 bg-red-700 text-white rounded text-xs font-medium hover:bg-red-800 transition-colors shrink-0 cursor-pointer"
+          >
+            Retry Load
+          </button>
+        </div>
+      )}
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* A. STORE INFORMATION */}
@@ -335,8 +361,8 @@ export default function AdminSettingsPage() {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            disabled={saving}
-            className={`px-8 py-3 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+            disabled={saving || loadFailed}
+            className={`px-8 py-3 rounded-md font-sans text-sm font-medium tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
               saved
                 ? "bg-emerald-700 text-white"
                 : "bg-taupe text-cream hover:bg-gold"
