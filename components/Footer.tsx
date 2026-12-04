@@ -131,23 +131,28 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/shop?c=abaya" className="hover:text-gold transition-colors">
-                  Abayas
+                <Link href="/abaya" className="hover:text-gold transition-colors">
+                  Buy Abayas
                 </Link>
               </li>
               <li>
-                <Link href="/shop?c=burkha" className="hover:text-gold transition-colors">
-                  Burkhas
+                <Link href="/burkha" className="hover:text-gold transition-colors">
+                  Buy Burkhas &amp; Burqas
                 </Link>
               </li>
               <li>
-                <Link href="/shop?c=hijab" className="hover:text-gold transition-colors">
-                  Hijabs
+                <Link href="/hijab" className="hover:text-gold transition-colors">
+                  Buy Hijabs
                 </Link>
               </li>
               <li>
-                <Link href="/shop?c=niqab" className="hover:text-gold transition-colors">
-                  Niqabs
+                <Link href="/niqab" className="hover:text-gold transition-colors">
+                  Buy Niqabs
+                </Link>
+              </li>
+              <li>
+                <Link href="/khimar" className="hover:text-gold transition-colors">
+                  Buy Khimars &amp; Khimers
                 </Link>
               </li>
               <li>

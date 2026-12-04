@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ShoppingBag } from "lucide-react";
 import { getActiveCategories, Category } from "@/lib/categories-firestore";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 
 interface CategoryGridProps {
   initialCategories?: Category[];
@@ -80,7 +81,7 @@ export default function CategoryGrid({
               transition={{ delay: i * 0.1, duration: 0.5 }}
             >
               <Link
-                href={`/shop?c=${cat.slug}`}
+                href={getCategoryCanonicalHref(cat.slug)}
                 className="group relative aspect-[3/4] rounded-lg 
                   overflow-hidden cursor-pointer block border 
                   border-sand/50 hover:border-gold transition"

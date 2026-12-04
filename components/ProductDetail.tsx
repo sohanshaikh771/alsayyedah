@@ -31,6 +31,7 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import { Product } from "@/lib/products-firestore";
 import { BRAND } from "@/lib/constants";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 import { useCart } from "@/lib/cart-store";
 import PremiumButton from "@/components/PremiumButton";
 import SizeGuideModal from "@/components/SizeGuideModal";
@@ -602,7 +603,7 @@ Please let me know how to proceed with payment and shipping.`;
         >
           <div>
             <Link
-              href={`/shop?c=${encodeURIComponent(product.category)}`}
+              href={getCategoryCanonicalHref(product.category)}
               className="text-xs font-semibold uppercase tracking-widest text-[#9A7432] hover:text-taupe transition-colors inline-block mb-2"
             >
               {product.category}

@@ -13,7 +13,12 @@ import {
 } from "@/lib/products-firestore";
 import { getProductReviewStats } from "@/lib/reviews-firestore";
 import { getStoreSettings, defaultSettings } from "@/lib/settings-firestore";
-import { SITE_URL, buildOrganizationJsonLd } from "@/lib/seo-data";
+import {
+  SITE_URL,
+  buildOrganizationJsonLd,
+  getCategoryCanonicalHref,
+  getCategorySeoMeta,
+} from "@/lib/seo-data";
 
 export const revalidate = 0;
 
@@ -47,12 +52,13 @@ export async function generateMetadata({
       `${product.name} in ${product.fabric || "premium fabric"} — ₹${product.price.toLocaleString("en-IN")}. Delivered across India.`;
     const primaryImage = product.images?.[0] || "/og-image.jpg";
 
+    const catSeo = getCategorySeoMeta(product.category);
     return {
-      title: `${product.name} — Buy ${product.category.charAt(0).toUpperCase() + product.category.slice(1)} Online`,
+      title: `${product.name} — Buy ${catSeo.navLabel} Online`,
       description,
       keywords: [
         product.name,
-        `${product.category} online india`,
+        ...catSeo.keywords.slice(0, 3),
         product.fabric ? `${product.fabric} ${product.category}` : "korean nida abaya",
         "ALSayyedah",
         "modest fashion india",
@@ -254,10 +260,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
           {
             "@type": "ListItem",
             position: 3,
-            name:
-              product.category.charAt(0).toUpperCase() +
-              product.category.slice(1),
-            item: `https://alsayyedah.us.ci/shop?c=${encodeURIComponent(product.category)}`,
+            name: getCategorySeoMeta(product.category).navLabel,
+            item: `${SITE_URL}${getCategoryCanonicalHref(product.category)}`,
           },
           {
             "@type": "ListItem",

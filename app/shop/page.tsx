@@ -7,7 +7,13 @@ import ProductGridClient from "@/components/ProductGridClient";
 import ProductGridSkeleton from "@/components/skeletons/ProductGridSkeleton";
 import { getActiveCategories } from "@/lib/categories-firestore";
 import { getAllProducts, getProductsByCategory } from "@/lib/products-firestore";
-import { SITE_URL, getCategorySeoMeta } from "@/lib/seo-data";
+import {
+  SITE_URL,
+  CORE_CATEGORY_SLUGS,
+  normalizeCategorySlug,
+  getCategoryCanonicalHref,
+  getCategorySeoMeta,
+} from "@/lib/seo-data";
 
 export const revalidate = 0;
 
@@ -48,7 +54,11 @@ export async function generateMetadata({
 }: ShopPageProps): Promise<Metadata> {
   const resolvedParams =
     searchParams instanceof Promise ? await searchParams : searchParams;
-  const activeCategory = getCategoryParam(resolvedParams);
+  const activeCategoryRaw = getCategoryParam(resolvedParams);
+  const activeCategory =
+    activeCategoryRaw === "all"
+      ? "all"
+      : normalizeCategorySlug(activeCategoryRaw);
   const activeQuery = getQueryParam(resolvedParams);
   const categorySeo = getCategorySeoMeta(activeCategory);
 
@@ -56,10 +66,7 @@ export async function generateMetadata({
     ? `Search: "${activeQuery}"`
     : categorySeo.title;
 
-  const canonicalPath =
-    activeCategory === "all"
-      ? "/shop"
-      : `/shop?c=${encodeURIComponent(activeCategory)}`;
+  const canonicalPath = getCategoryCanonicalHref(activeCategory);
 
   const description = activeQuery
     ? `Browse modest fashion search results for "${activeQuery}" at ALSayyedah.`
@@ -99,7 +106,11 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   const resolvedParams =
     searchParams instanceof Promise ? await searchParams : searchParams;
 
-  const activeCategory = getCategoryParam(resolvedParams);
+  const activeCategoryRaw = getCategoryParam(resolvedParams);
+  const activeCategory =
+    activeCategoryRaw === "all"
+      ? "all"
+      : normalizeCategorySlug(activeCategoryRaw);
   const activeQuery = getQueryParam(resolvedParams);
 
   const [categories, initialProducts] = await Promise.all([
@@ -112,43 +123,61 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
 
   const querySuffix = activeQuery ? `q=${encodeURIComponent(activeQuery)}` : "";
   const buildCategoryHref = (slug: string) => {
-    if (slug === "all") {
-      return querySuffix ? `/shop?${querySuffix}` : "/shop";
+    const normalized = slug === "all" ? "all" : normalizeCategorySlug(slug);
+    if (!querySuffix) {
+      return getCategoryCanonicalHref(normalized);
     }
-    return querySuffix
-      ? `/shop?c=${encodeURIComponent(slug)}&${querySuffix}`
-      : `/shop?c=${encodeURIComponent(slug)}`;
+    if (normalized === "all") {
+      return `/shop?${querySuffix}`;
+    }
+    return `/shop?c=${encodeURIComponent(normalized)}&${querySuffix}`;
   };
 
-  const filterOptions = [
-    { label: "All", value: "all", href: buildCategoryHref("all") },
-    ...(categories.length > 0
-      ? categories.map((cat) => ({
-          label: cat.name,
-          value: cat.slug,
-          href: buildCategoryHref(cat.slug),
-        }))
-      : [
-          { label: "Abaya", value: "abaya", href: buildCategoryHref("abaya") },
-          { label: "Burkha", value: "burkha", href: buildCategoryHref("burkha") },
-          { label: "Niqab", value: "niqab", href: buildCategoryHref("niqab") },
-          { label: "Hijab", value: "hijab", href: buildCategoryHref("hijab") },
-        ]),
-  ];
+  const pillMap = new Map<
+    string,
+    { label: string; value: string; href: string }
+  >();
+  pillMap.set("all", { label: "All", value: "all", href: buildCategoryHref("all") });
 
-  const matchingCategory = categories.find((cat) => cat.slug === activeCategory);
+  for (const cat of categories) {
+    const normalized = normalizeCategorySlug(cat.slug);
+    if (!pillMap.has(normalized)) {
+      pillMap.set(normalized, {
+        label:
+          normalized === "khimar" && cat.name.toLowerCase().includes("khimmar")
+            ? "Khimar"
+            : cat.name,
+        value: normalized,
+        href: buildCategoryHref(normalized),
+      });
+    }
+  }
+
+  for (const slug of CORE_CATEGORY_SLUGS) {
+    if (!pillMap.has(slug)) {
+      const seo = getCategorySeoMeta(slug);
+      pillMap.set(slug, {
+        label: seo.navLabel,
+        value: slug,
+        href: buildCategoryHref(slug),
+      });
+    }
+  }
+
+  const filterOptions = Array.from(pillMap.values());
+
+  const matchingCategory = categories.find(
+    (cat) => normalizeCategorySlug(cat.slug) === activeCategory
+  );
   const categorySeo = getCategorySeoMeta(activeCategory);
   const pageTitle =
     activeCategory === "all"
       ? "All Products"
       : matchingCategory
       ? matchingCategory.name
-      : activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1);
+      : categorySeo.navLabel;
 
-  const collectionUrl =
-    activeCategory === "all"
-      ? `${SITE_URL}/shop`
-      : `${SITE_URL}/shop?c=${encodeURIComponent(activeCategory)}`;
+  const collectionUrl = `${SITE_URL}${getCategoryCanonicalHref(activeCategory)}`;
 
   const collectionJsonLd = !activeQuery
     ? {
@@ -270,14 +299,29 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
             {matchingCategory?.description || categorySeo.editorialIntro}
           </p>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-taupe/80">
+            <Link href="/abaya" className="hover:text-gold underline underline-offset-4">
+              Buy Abayas
+            </Link>
+            <Link href="/burkha" className="hover:text-gold underline underline-offset-4">
+              Buy Burkhas &amp; Burqas
+            </Link>
+            <Link href="/hijab" className="hover:text-gold underline underline-offset-4">
+              Buy Hijabs
+            </Link>
+            <Link href="/niqab" className="hover:text-gold underline underline-offset-4">
+              Buy Niqabs
+            </Link>
+            <Link href="/khimar" className="hover:text-gold underline underline-offset-4">
+              Buy Khimars &amp; Khimers
+            </Link>
+            <Link href="/size-guide" className="hover:text-gold underline underline-offset-4">
+              Abaya Size Guide
+            </Link>
             <Link href="/about" className="hover:text-gold underline underline-offset-4">
               Our Craft &amp; Fabrics
             </Link>
             <Link href="/track" className="hover:text-gold underline underline-offset-4">
               Track Order
-            </Link>
-            <Link href="/terms" className="hover:text-gold underline underline-offset-4">
-              Shipping &amp; COD Policy
             </Link>
           </div>
         </section>

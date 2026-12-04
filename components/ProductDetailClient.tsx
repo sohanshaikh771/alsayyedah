@@ -14,6 +14,7 @@ import ProductCard from "@/components/ProductCard";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import ProductDetailSkeleton from "@/components/skeletons/ProductDetailSkeleton";
 import { recordRecentlyViewed } from "@/lib/recently-viewed";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 
 interface ProductDetailClientProps {
   slug: string;
@@ -129,7 +130,7 @@ export default function ProductDetailClient({
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-taupe/40 flex-shrink-0" />
         <Link
-          href={`/shop?c=${product.category}`}
+          href={getCategoryCanonicalHref(product.category)}
           className="hover:text-gold capitalize transition-colors"
         >
           {product.category}
@@ -162,7 +163,7 @@ export default function ProductDetailClient({
             </div>
 
             <Link
-              href={`/shop?c=${product.category}`}
+              href={getCategoryCanonicalHref(product.category)}
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-taupe hover:text-gold transition-colors group"
             >
               <span className="capitalize">Explore More {product.category}</span>

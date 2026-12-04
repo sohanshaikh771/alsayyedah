@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
 import { getActiveCategories } from "@/lib/categories-firestore";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 import {
   defaultSettings,
   listenStoreSettings,
@@ -66,8 +67,11 @@ export default function Navbar() {
         if (isMounted && data && data.length > 0) {
           setDynamicCategories(
             data.map((c) => ({
-              label: toTitleCase(c.name),
-              href: `/shop?c=${c.slug.toLowerCase()}`,
+              label:
+                c.slug.toLowerCase() === "khimmar" || c.slug.toLowerCase() === "khimer"
+                  ? "Khimar"
+                  : toTitleCase(c.name),
+              href: getCategoryCanonicalHref(c.slug),
             }))
           );
         }
@@ -101,12 +105,13 @@ export default function Navbar() {
   const itemCount = mounted ? totalItems : 0;
   const wishlistCount = mounted ? totalWishlistItems : 0;
 
-  // Title Case categories
+  // Canonical flagship category links
   const defaultCategoryLinks = [
-    { label: "Abaya", href: "/shop?c=abaya" },
-    { label: "Hijab", href: "/shop?c=hijab" },
-    { label: "Niqab", href: "/shop?c=niqab" },
-    { label: "Khimmar", href: "/shop?c=khimmar" },
+    { label: "Abaya", href: "/abaya" },
+    { label: "Burkha", href: "/burkha" },
+    { label: "Hijab", href: "/hijab" },
+    { label: "Niqab", href: "/niqab" },
+    { label: "Khimar", href: "/khimar" },
   ];
 
   const categoryLinks =
@@ -134,6 +139,16 @@ export default function Navbar() {
     }
     if (href === "/shop") {
       return pathname === "/shop" && !activeCategorySlug;
+    }
+    if (href === "/khimar") {
+      return pathname === "/khimar" || (pathname === "/shop" && ["khimar", "khimer", "khimmar"].includes(activeCategorySlug));
+    }
+    if (href === "/burkha") {
+      return pathname === "/burkha" || (pathname === "/shop" && ["burkha", "burqa"].includes(activeCategorySlug));
+    }
+    const cleanSlug = href.replace(/^\//, "");
+    if (["abaya", "hijab", "niqab"].includes(cleanSlug)) {
+      return pathname === href || (pathname === "/shop" && activeCategorySlug === cleanSlug);
     }
     return pathname === href;
   };

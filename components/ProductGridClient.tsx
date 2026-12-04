@@ -12,6 +12,7 @@ import {
 } from "@/lib/products-firestore";
 import ProductCard from "@/components/ProductCard";
 import ProductGridSkeleton from "@/components/skeletons/ProductGridSkeleton";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 
 interface ProductGridClientProps {
   category?: string;
@@ -218,7 +219,7 @@ export default function ProductGridClient({
     if (initialQuery) {
       const target =
         category && category !== "all"
-          ? `/shop?c=${encodeURIComponent(category)}`
+          ? getCategoryCanonicalHref(category)
           : "/shop";
       router.replace(target, { scroll: false });
     }

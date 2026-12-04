@@ -232,11 +232,23 @@ export default async function SizeGuidePage() {
               <span>Ask Sizing Concierge</span>
             </a>
             <Link
-              href="/shop?c=abaya"
+              href="/abaya"
               className="inline-flex items-center gap-2 border border-taupe text-taupe px-6 py-3 rounded-md text-sm font-medium hover:bg-taupe hover:text-cream transition-colors min-h-[44px]"
             >
               <span>Shop Abayas</span>
               <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/burkha"
+              className="inline-flex items-center gap-2 border border-sand text-taupe px-5 py-3 rounded-md text-sm font-medium hover:border-gold hover:text-gold transition-colors min-h-[44px]"
+            >
+              <span>Shop Burkhas</span>
+            </Link>
+            <Link
+              href="/khimar"
+              className="inline-flex items-center gap-2 border border-sand text-taupe px-5 py-3 rounded-md text-sm font-medium hover:border-gold hover:text-gold transition-colors min-h-[44px]"
+            >
+              <span>Shop Khimars</span>
             </Link>
           </div>
         </section>

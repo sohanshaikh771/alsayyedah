@@ -11,6 +11,7 @@ import {
   QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { getCategoryQueryAliases } from "./seo-data";
 
 export type Product = {
   id: string;
@@ -98,20 +99,26 @@ export async function getFeaturedProducts(): Promise<Product[]> {
 }
 
 export async function getProductsByCategory(category: string): Promise<Product[]> {
+  const aliases = getCategoryQueryAliases(category).slice(0, 30);
+  const categoryConstraint =
+    aliases.length > 1
+      ? where("category", "in", aliases)
+      : where("category", "==", aliases[0] || category);
+
   try {
     const q = query(
       collection(db, "products"),
-      where("category", "==", category),
+      categoryConstraint,
       orderBy("createdAt", "desc")
     );
     const snap = await getDocs(q);
     return snap.docs.map(mapDocToProduct);
   } catch (err: unknown) {
-    console.warn(`getProductsByCategory(${category}) with orderBy failed, falling back to query without orderBy:`, err);
-    const q = query(
-      collection(db, "products"),
-      where("category", "==", category)
+    console.warn(
+      `getProductsByCategory(${category}) with orderBy failed, falling back to query without orderBy:`,
+      err
     );
+    const q = query(collection(db, "products"), categoryConstraint);
     const snap = await getDocs(q);
     return snap.docs.map(mapDocToProduct);
   }
@@ -125,6 +132,15 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   return mapDocToProduct(d);
 }
 
+const QUERY_SYNONYMS: Record<string, string[]> = {
+  burqa: ["burqa", "burkha", "burka"],
+  burkha: ["burkha", "burqa", "burka"],
+  burka: ["burka", "burkha", "burqa"],
+  khimer: ["khimer", "khimar", "khimmar"],
+  khimar: ["khimar", "khimer", "khimmar"],
+  khimmar: ["khimmar", "khimar", "khimer"],
+};
+
 /**
  * Case-insensitive product matcher across name, fabric, category, colors, and description.
  */
@@ -132,11 +148,14 @@ export function matchesProductQuery(product: Product, rawQuery: string): boolean
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
 
-  return (
-    product.name.toLowerCase().includes(q) ||
-    product.fabric.toLowerCase().includes(q) ||
-    product.category.toLowerCase().includes(q) ||
-    product.description.toLowerCase().includes(q) ||
-    product.colors.some((c) => c.toLowerCase().includes(q))
-  );
+  const terms = QUERY_SYNONYMS[q] || [q];
+  const fields = [
+    product.name.toLowerCase(),
+    product.fabric.toLowerCase(),
+    product.category.toLowerCase(),
+    product.description.toLowerCase(),
+    ...product.colors.map((c) => c.toLowerCase()),
+  ];
+
+  return terms.some((term) => fields.some((field) => field.includes(term)));
 }

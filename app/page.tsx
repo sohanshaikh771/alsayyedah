@@ -12,12 +12,12 @@ import {
   buildOrganizationJsonLd,
 } from "@/lib/seo-data";
 
-export const revalidate = 0;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "ALSayyedah — Luxury Abayas, Burkhas, Niqabs & Hijabs Online India",
+  title: "ALSayyedah — Buy Abayas, Burkhas, Hijabs, Niqabs & Khimars India",
   description:
-    "Discover ALSayyedah's handcrafted modest collection in Korean Nida, Saudi Crepe & silk. Tailored 52\"–60\" abayas with Pan-India Cash on Delivery.",
+    "Shop handcrafted luxury Abayas, Burkhas (Burqas), Silk Hijabs, breathable Niqabs & French Khimars (Khimers) in Korean Nida & Saudi Crepe. Pan-India Cash on Delivery.",
   alternates: {
     canonical: "/",
   },

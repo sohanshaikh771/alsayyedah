@@ -8,12 +8,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, X, Loader2, ArrowRight, ShoppingBag, TrendingUp } from "lucide-react";
 import { Product, getAllProducts, matchesProductQuery } from "@/lib/products-firestore";
 import { getActiveCategories } from "@/lib/categories-firestore";
+import { getCategoryCanonicalHref } from "@/lib/seo-data";
 
 const defaultCategories: { id: string; name: string; slug: string; image?: string }[] = [
   { id: "abaya", name: "Abaya", slug: "abaya" },
   { id: "burkha", name: "Burkha", slug: "burkha" },
   { id: "niqab", name: "Niqab", slug: "niqab" },
   { id: "hijab", name: "Hijab", slug: "hijab" },
+  { id: "khimar", name: "Khimar", slug: "khimar" },
 ];
 
 const trendingSearches = [
@@ -21,8 +23,8 @@ const trendingSearches = [
   "Burkha",
   "Niqab",
   "Hijab",
-  "Bridal Abaya",
-  "Black Niqab",
+  "Khimar",
+  "Korean Nida",
 ];
 
 export default function SearchBar() {
@@ -259,7 +261,7 @@ export default function SearchBar() {
                         return (
                           <Link
                             key={cat.id}
-                            href={`/shop?c=${cat.slug}`}
+                            href={getCategoryCanonicalHref(cat.slug)}
                             onClick={() => setIsOpen(false)}
                             className="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-lg bg-beige/70 hover:bg-sand/60 transition-colors group border border-sand/40 hover:border-gold/40"
                           >
