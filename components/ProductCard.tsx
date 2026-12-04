@@ -36,7 +36,9 @@ export default function ProductCard({ product }: ProductCardProps) {
             <>
               <Image
                 src={primaryImage}
-                alt={product.name}
+                alt={`${product.name}${
+                  product.fabric ? ` in ${product.fabric}` : ""
+                } | ALSayyedah`}
                 fill
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
                 className={`object-cover transition-all duration-500 ease-out group-hover:scale-105 ${
@@ -47,7 +49,7 @@ export default function ProductCard({ product }: ProductCardProps) {
               {!secondaryError && secondaryImage && (
                 <Image
                   src={secondaryImage}
-                  alt={`${product.name} alternate drape view`}
+                  alt={`${product.name} alternate drape view — ALSayyedah`}
                   fill
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
                   className="object-cover opacity-0 scale-105 transition-all duration-500 ease-out group-hover:opacity-100 group-hover:scale-100"

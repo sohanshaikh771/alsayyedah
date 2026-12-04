@@ -171,27 +171,65 @@ export async function getApprovedReviews(maxCount = 6): Promise<Review[]> {
   }
 }
 
+export interface ProductReviewSummary {
+  count: number;
+  average: number;
+  recentReviews: Array<{
+    author: string;
+    rating: number;
+    title?: string;
+    comment: string;
+    datePublished?: string;
+  }>;
+}
+
 export async function getProductReviewStats(
   productId: string
-): Promise<{ count: number; average: number }> {
-  if (!productId) return { count: 0, average: 0 };
+): Promise<ProductReviewSummary> {
+  if (!productId) return { count: 0, average: 0, recentReviews: [] };
   try {
     const q = query(
       collection(db, "reviews"),
       where("productId", "==", productId)
     );
     const snap = await getDocs(q);
-    const approved = snap.docs
+    const approvedDocs = snap.docs
       .map((d) => d.data() as Partial<Review>)
       .filter((r) => r.approved === true && typeof r.rating === "number");
 
-    if (approved.length === 0) return { count: 0, average: 0 };
-    const sum = approved.reduce((acc, r) => acc + (r.rating || 5), 0);
+    if (approvedDocs.length === 0) {
+      return { count: 0, average: 0, recentReviews: [] };
+    }
+
+    approvedDocs.sort((a, b) => {
+      const timeA = a.createdAt?.toMillis?.() || (a.createdAt?.seconds || 0) * 1000 || 0;
+      const timeB = b.createdAt?.toMillis?.() || (b.createdAt?.seconds || 0) * 1000 || 0;
+      return timeB - timeA;
+    });
+
+    const sum = approvedDocs.reduce((acc, r) => acc + (r.rating || 5), 0);
+    const recentReviews = approvedDocs.slice(0, 5).map((r) => {
+      let datePublished: string | undefined;
+      if (r.createdAt?.toDate) {
+        datePublished = r.createdAt.toDate().toISOString().split("T")[0];
+      } else if (typeof r.createdAt?.seconds === "number") {
+        datePublished = new Date(r.createdAt.seconds * 1000).toISOString().split("T")[0];
+      }
+      return {
+        author: r.userName?.trim() || "Verified Customer",
+        rating: Number(r.rating) || 5,
+        title: r.title?.trim() || undefined,
+        comment: r.comment?.trim() || "",
+        datePublished,
+      };
+    });
+
     return {
-      count: approved.length,
-      average: Math.round((sum / approved.length) * 10) / 10,
+      count: approvedDocs.length,
+      average: Math.round((sum / approvedDocs.length) * 10) / 10,
+      recentReviews,
     };
   } catch {
-    return { count: 0, average: 0 };
+    return { count: 0, average: 0, recentReviews: [] };
   }
 }

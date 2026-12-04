@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingBag, Heart, Menu, X, User } from "lucide-react";
@@ -152,9 +153,17 @@ export default function Navbar() {
           <div className="flex-shrink-0 flex items-center">
             <Link
               href="/"
-              className="flex items-center group select-none whitespace-nowrap"
+              className="flex items-center gap-2 sm:gap-2.5 group select-none whitespace-nowrap"
               title={`${storeName} Home`}
             >
+              <Image
+                src="/logo-mark.png"
+                alt=""
+                width={38}
+                height={38}
+                priority
+                className="w-8 h-8 md:w-9 md:h-9 rounded-full border border-sand/80 object-cover flex-shrink-0 shadow-2xs group-hover:border-gold/70 transition-colors"
+              />
               <span className="font-italiana text-xl sm:text-2xl md:text-3xl lg:text-4xl text-taupe tracking-[0.08em] md:tracking-[0.12em] group-hover:text-gold transition-colors duration-300 leading-none">
                 {storeName}
               </span>

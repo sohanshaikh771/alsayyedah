@@ -7,6 +7,7 @@ import ProductGridClient from "@/components/ProductGridClient";
 import ProductGridSkeleton from "@/components/skeletons/ProductGridSkeleton";
 import { getActiveCategories } from "@/lib/categories-firestore";
 import { getAllProducts, getProductsByCategory } from "@/lib/products-firestore";
+import { SITE_URL, getCategorySeoMeta } from "@/lib/seo-data";
 
 export const revalidate = 0;
 
@@ -49,12 +50,11 @@ export async function generateMetadata({
     searchParams instanceof Promise ? await searchParams : searchParams;
   const activeCategory = getCategoryParam(resolvedParams);
   const activeQuery = getQueryParam(resolvedParams);
+  const categorySeo = getCategorySeoMeta(activeCategory);
 
   const label = activeQuery
     ? `Search: "${activeQuery}"`
-    : activeCategory === "all"
-    ? "Shop Modest Collection"
-    : `${activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1)} Collection`;
+    : categorySeo.title;
 
   const canonicalPath =
     activeCategory === "all"
@@ -63,13 +63,12 @@ export async function generateMetadata({
 
   const description = activeQuery
     ? `Browse modest fashion search results for "${activeQuery}" at ALSayyedah.`
-    : activeCategory === "all"
-    ? "Explore our handcrafted collection of luxury Abayas, Burkhas, Niqabs & Hijabs. Pan-India delivery & COD available."
-    : `Shop premium handcrafted ${activeCategory} designs at ALSayyedah. Breathable modest fabrics with Pan-India delivery.`;
+    : categorySeo.description;
 
   return {
     title: label,
     description,
+    keywords: categorySeo.keywords,
     alternates: {
       canonical: canonicalPath,
     },
@@ -77,7 +76,21 @@ export async function generateMetadata({
     openGraph: {
       title: `${label} | ALSayyedah`,
       description,
-      url: `https://alsayyedah.us.ci${canonicalPath}`,
+      url: `${SITE_URL}${canonicalPath}`,
+      images: [
+        {
+          url: "/og-image.jpg",
+          width: 1200,
+          height: 630,
+          alt: `${label} | ALSayyedah`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${label} | ALSayyedah`,
+      description,
+      images: ["/og-image.jpg"],
     },
   };
 }
@@ -124,6 +137,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   ];
 
   const matchingCategory = categories.find((cat) => cat.slug === activeCategory);
+  const categorySeo = getCategorySeoMeta(activeCategory);
   const pageTitle =
     activeCategory === "all"
       ? "All Products"
@@ -131,8 +145,76 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       ? matchingCategory.name
       : activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1);
 
+  const collectionUrl =
+    activeCategory === "all"
+      ? `${SITE_URL}/shop`
+      : `${SITE_URL}/shop?c=${encodeURIComponent(activeCategory)}`;
+
+  const collectionJsonLd = !activeQuery
+    ? {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "CollectionPage",
+            name: categorySeo.title,
+            description: matchingCategory?.description || categorySeo.description,
+            url: collectionUrl,
+            isPartOf: {
+              "@id": `${SITE_URL}/#website`,
+            },
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              {
+                "@type": "ListItem",
+                position: 1,
+                name: "Home",
+                item: SITE_URL,
+              },
+              {
+                "@type": "ListItem",
+                position: 2,
+                name: "Shop",
+                item: `${SITE_URL}/shop`,
+              },
+              ...(activeCategory !== "all"
+                ? [
+                    {
+                      "@type": "ListItem",
+                      position: 3,
+                      name: pageTitle,
+                      item: collectionUrl,
+                    },
+                  ]
+                : []),
+            ],
+          },
+          ...(initialProducts.length > 0
+            ? [
+                {
+                  "@type": "ItemList",
+                  itemListElement: initialProducts.slice(0, 24).map((p, idx) => ({
+                    "@type": "ListItem",
+                    position: idx + 1,
+                    url: `${SITE_URL}/product/${encodeURIComponent(p.slug)}`,
+                    name: p.name,
+                  })),
+                },
+              ]
+            : []),
+        ],
+      }
+    : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
+      {collectionJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
+        />
+      )}
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -176,6 +258,29 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
             initialProducts={initialProducts}
           />
         </Suspense>
+
+        {/* Below-the-fold Editorial SEO Guide */}
+        <section className="mt-14 pt-8 border-t border-sand/60">
+          <h2 className="font-serif text-xl sm:text-2xl text-taupe font-medium">
+            {activeCategory === "all"
+              ? "Handcrafted Modest Wear Delivered Across India"
+              : `About ALSayyedah ${pageTitle} Collection`}
+          </h2>
+          <p className="mt-2 text-xs sm:text-sm text-taupe/75 leading-relaxed max-w-3xl font-sans">
+            {matchingCategory?.description || categorySeo.editorialIntro}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-taupe/80">
+            <Link href="/about" className="hover:text-gold underline underline-offset-4">
+              Our Craft &amp; Fabrics
+            </Link>
+            <Link href="/track" className="hover:text-gold underline underline-offset-4">
+              Track Order
+            </Link>
+            <Link href="/terms" className="hover:text-gold underline underline-offset-4">
+              Shipping &amp; COD Policy
+            </Link>
+          </div>
+        </section>
       </main>
 
       <Footer />

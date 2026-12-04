@@ -1,13 +1,18 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Sparkles, Heart, ShieldCheck, ArrowRight } from "lucide-react";
+import { getStoreSettings, defaultSettings } from "@/lib/settings-firestore";
+import { SITE_URL, buildOrganizationJsonLd } from "@/lib/seo-data";
+
+export const revalidate = 3600;
 
 export const metadata = {
-  title: "Our Story",
+  title: "Our Story — Artisanal Modest Fashion India",
   description:
-    "Discover the heritage and craftsmanship behind ALSayyedah. Handcrafted modest fashion celebrating elegance, dignity, and faith.",
+    "Discover the heritage and craftsmanship behind ALSayyedah. Handcrafted Abayas, Burkhas, Niqabs & Hijabs celebrating elegance, dignity, and faith.",
   alternates: {
     canonical: "/about",
   },
@@ -15,19 +20,53 @@ export const metadata = {
     title: "Our Story | ALSayyedah",
     description:
       "Discover the heritage and craftsmanship behind ALSayyedah. Handcrafted modest fashion celebrating elegance, dignity, and faith.",
-    url: "https://alsayyedah.us.ci/about",
+    url: `${SITE_URL}/about`,
+    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "ALSayyedah Story" }],
   },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const settings = await getStoreSettings().catch(() => defaultSettings);
+  const aboutJsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationJsonLd(settings),
+      {
+        "@type": "AboutPage",
+        name: "Our Story | ALSayyedah",
+        url: `${SITE_URL}/about`,
+        about: { "@id": `${SITE_URL}/#organization` },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Our Story", item: `${SITE_URL}/about` },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-cream text-taupe">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutJsonLd) }}
+      />
       <Navbar />
 
       <main className="flex-1">
         {/* Hero Section */}
         <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto text-center">
           <div className="text-center">
+            <Image
+              src="/logo.png"
+              alt="ALSayyedah — Your Modest Identity official logo"
+              width={156}
+              height={156}
+              priority
+              className="mx-auto mb-6 rounded-2xl border border-sand/80 shadow-sm"
+            />
             <p className="font-amiri text-4xl md:text-5xl text-gold/80 mb-4" dir="rtl">
               السيدة
             </p>
@@ -55,9 +94,9 @@ export default function AboutPage() {
               <div className="w-12 h-12 rounded-full bg-sand/40 border border-sand flex items-center justify-center mx-auto mb-5">
                 <Sparkles className="w-6 h-6 text-gold" />
               </div>
-              <h3 className="font-serif text-xl text-taupe font-medium mb-2">
+              <h2 className="font-serif text-xl text-taupe font-medium mb-2">
                 Artisanal Fabrics
-              </h3>
+              </h2>
               <p className="font-sans text-sm text-taupe/70 leading-relaxed">
                 Imported Korean Nida, Saudi Crepe, and ethereal Chiffon selected for breathable comfort, graceful drape, and longevity.
               </p>
@@ -67,9 +106,9 @@ export default function AboutPage() {
               <div className="w-12 h-12 rounded-full bg-sand/40 border border-sand flex items-center justify-center mx-auto mb-5">
                 <Heart className="w-6 h-6 text-gold" />
               </div>
-              <h3 className="font-serif text-xl text-taupe font-medium mb-2">
+              <h2 className="font-serif text-xl text-taupe font-medium mb-2">
                 Crafted With Love
-              </h3>
+              </h2>
               <p className="font-sans text-sm text-taupe/70 leading-relaxed">
                 Every piece is tailored with meticulous attention to stitching, hemwork, and subtle embroidery by skilled artisans.
               </p>
@@ -79,9 +118,9 @@ export default function AboutPage() {
               <div className="w-12 h-12 rounded-full bg-sand/40 border border-sand flex items-center justify-center mx-auto mb-5">
                 <ShieldCheck className="w-6 h-6 text-gold" />
               </div>
-              <h3 className="font-serif text-xl text-taupe font-medium mb-2">
+              <h2 className="font-serif text-xl text-taupe font-medium mb-2">
                 Pan-India Delivery
-              </h3>
+              </h2>
               <p className="font-sans text-sm text-taupe/70 leading-relaxed">
                 Discreet and swift courier shipping to every pincode across India, complete with Cash on Delivery and easy support.
               </p>

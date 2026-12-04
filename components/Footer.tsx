@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { FaInstagram, FaWhatsapp, FaFacebookF } from "react-icons/fa";
 import { BRAND } from "@/lib/constants";
@@ -46,7 +47,14 @@ export default function Footer() {
           <div className="col-span-2 lg:col-span-2 flex flex-col items-start">
             <Link href="/" className="inline-block group">
               <div>
-                <div className="flex items-baseline gap-2.5 sm:gap-3">
+                <div className="flex items-center gap-3">
+                  <Image
+                    src="/logo-mark.png"
+                    alt={`${storeName} logo`}
+                    width={42}
+                    height={42}
+                    className="w-10 h-10 rounded-full border border-gold/40 bg-cream object-cover flex-shrink-0 shadow-xs"
+                  />
                   <h3 className="font-italiana text-2xl sm:text-3xl text-cream tracking-[0.15em] group-hover:text-gold transition-colors duration-300">
                     {storeName}
                   </h3>
@@ -120,6 +128,31 @@ export default function Footer() {
               <li>
                 <Link href="/shop" className="hover:text-gold transition-colors">
                   Shop All
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?c=abaya" className="hover:text-gold transition-colors">
+                  Abayas
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?c=burkha" className="hover:text-gold transition-colors">
+                  Burkhas
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?c=hijab" className="hover:text-gold transition-colors">
+                  Hijabs
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?c=niqab" className="hover:text-gold transition-colors">
+                  Niqabs
+                </Link>
+              </li>
+              <li>
+                <Link href="/size-guide" className="hover:text-gold transition-colors">
+                  Size &amp; Fabric Guide
                 </Link>
               </li>
               <li>

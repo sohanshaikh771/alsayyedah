@@ -6,10 +6,18 @@ import { getActiveCategories, Category } from "@/lib/categories-firestore";
 import { getStoreSettings, defaultSettings } from "@/lib/settings-firestore";
 import { getApprovedReviews } from "@/lib/reviews-firestore";
 import HomeClient, { SerializedReview } from "@/components/HomeClient";
+import {
+  SITE_URL,
+  HOME_FAQS,
+  buildOrganizationJsonLd,
+} from "@/lib/seo-data";
 
 export const revalidate = 0;
 
 export const metadata: Metadata = {
+  title: "ALSayyedah — Luxury Abayas, Burkhas, Niqabs & Hijabs Online India",
+  description:
+    "Discover ALSayyedah's handcrafted modest collection in Korean Nida, Saudi Crepe & silk. Tailored 52\"–60\" abayas with Pan-India Cash on Delivery.",
   alternates: {
     canonical: "/",
   },
@@ -58,27 +66,51 @@ export default async function Home() {
   }));
 
   const storeSettings = initialSettings || defaultSettings;
+  const storeName = storeSettings.storeName || "ALSayyedah";
   const organizationJsonLd = {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Organization",
-        name: storeSettings.storeName || "ALSayyedah",
-        url: "https://alsayyedah.us.ci",
-        logo: "https://alsayyedah.us.ci/icon.svg",
-        email: storeSettings.email,
-        telephone: storeSettings.phone,
-        sameAs: [storeSettings.instagramUrl, storeSettings.facebookUrl].filter(Boolean),
-      },
+      buildOrganizationJsonLd(storeSettings),
       {
         "@type": "WebSite",
-        name: storeSettings.storeName || "ALSayyedah",
-        url: "https://alsayyedah.us.ci",
+        "@id": `${SITE_URL}/#website`,
+        name: storeName,
+        alternateName: ["alsayyedah.us.ci", "ALSayyedah Modest Fashion"],
+        url: SITE_URL,
+        inLanguage: "en-IN",
+        publisher: {
+          "@id": `${SITE_URL}/#organization`,
+        },
         potentialAction: {
           "@type": "SearchAction",
-          target: "https://alsayyedah.us.ci/shop?q={search_term_string}",
+          target: `${SITE_URL}/shop?q={search_term_string}`,
           "query-input": "required name=search_term_string",
         },
+      },
+      ...(initialProducts.length > 0
+        ? [
+            {
+              "@type": "ItemList",
+              name: "Featured Modest Wear Collection",
+              itemListElement: initialProducts.map((p, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                url: `${SITE_URL}/product/${encodeURIComponent(p.slug)}`,
+                name: p.name,
+              })),
+            },
+          ]
+        : []),
+      {
+        "@type": "FAQPage",
+        mainEntity: HOME_FAQS.map((faq) => ({
+          "@type": "Question",
+          name: faq.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: faq.answer,
+          },
+        })),
       },
     ],
   };

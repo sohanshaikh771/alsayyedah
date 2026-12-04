@@ -53,7 +53,7 @@ export default function HeroImageSlider({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={activeSrc}
-          alt="ALSayyedah"
+          alt="ALSayyedah luxury handcrafted Abaya and modest wear India"
           onError={() => handleImageError(activeSrc)}
           className="w-full h-full object-cover object-center md:object-top"
         />
@@ -62,7 +62,7 @@ export default function HeroImageSlider({
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={activeSrc}
-        alt="ALSayyedah"
+        alt="ALSayyedah luxury handcrafted Abaya and modest wear India"
         onError={() => handleImageError(activeSrc)}
         className="w-full h-full object-cover"
       />
@@ -77,7 +77,7 @@ export default function HeroImageSlider({
         <motion.img
           key={activeSrc}
           src={activeSrc}
-          alt={`ALSayyedah ${safeIndex + 1}`}
+          alt={`ALSayyedah luxury modest wear showcase ${safeIndex + 1}`}
           onError={() => handleImageError(activeSrc)}
           className="absolute inset-0 w-full h-full object-cover object-center md:object-top"
           initial={{ opacity: 0, scale: 1.08 }}
@@ -112,7 +112,7 @@ export default function HeroImageSlider({
         <motion.img
           key={activeSrc}
           src={activeSrc}
-          alt={`ALSayyedah ${safeIndex + 1}`}
+          alt={`ALSayyedah modest wear editorial ${safeIndex + 1}`}
           onError={() => handleImageError(activeSrc)}
           className="absolute inset-0 w-full h-full object-cover"
           initial={{ opacity: 0, scale: 1.05 }}

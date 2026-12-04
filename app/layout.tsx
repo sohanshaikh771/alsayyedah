@@ -14,22 +14,26 @@ import "./globals.css";
 const italiana = Italiana({
   subsets: ["latin"],
   weight: "400",
+  display: "swap",
   variable: "--font-italiana",
 });
 
 const amiri = Amiri({
   subsets: ["arabic"],
   weight: ["400", "700"],
+  display: "swap",
   variable: "--font-amiri",
 });
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-playfair",
 });
 
 const inter = Inter({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-inter",
 });
 
@@ -41,24 +45,42 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://alsayyedah.us.ci"),
+  applicationName: "ALSayyedah",
   title: {
-    default: "ALSayyedah — Your Modest Identity | Premium Abaya, Burkha, Niqab & Hijab",
+    default: "ALSayyedah — Luxury Abayas, Burkhas, Niqabs & Hijabs Online India",
     template: "%s | ALSayyedah",
   },
-  description: "Discover premium modest fashion at ALSayyedah. Handcrafted Abaya, Burkha, Niqab, and Hijab made with love. Pan-India delivery, COD available.",
-  keywords: ["abaya", "burkha", "niqab", "hijab", "modest fashion", "islamic clothing", "ALSayyedah", "modest wear", "burqa", "muslim fashion"],
-  authors: [{ name: "ALSayyedah" }],
+  description:
+    "Shop handcrafted luxury Abayas, Saudi Crepe Burkhas, breathable Niqabs & Korean Nida Hijabs at ALSayyedah. Pan-India shipping, Cash on Delivery & height-tailored fits.",
+  keywords: [
+    "ALSayyedah",
+    "abaya online india",
+    "luxury abaya india",
+    "korean nida abaya",
+    "saudi crepe burkha",
+    "burkha online shopping india",
+    "hijab online india",
+    "silk hijab india",
+    "niqab online india",
+    "modest fashion india",
+    "islamic clothing india",
+    "designer abaya cash on delivery",
+  ],
+  authors: [{ name: "ALSayyedah", url: "https://alsayyedah.us.ci" }],
   creator: "ALSayyedah",
   publisher: "ALSayyedah",
-  
-  // Open Graph (WhatsApp, Facebook, LinkedIn)
+  category: "shopping",
+  manifest: "/manifest.webmanifest",
+
+  // Open Graph (WhatsApp, Facebook, LinkedIn, Google Discover)
   openGraph: {
     type: "website",
     locale: "en_IN",
     url: "https://alsayyedah.us.ci",
     siteName: "ALSayyedah",
-    title: "ALSayyedah — Your Modest Identity",
-    description: "Premium Abaya, Burkha, Niqab & Hijab. Handcrafted modest fashion delivered across India.",
+    title: "ALSayyedah — Your Modest Identity | Luxury Abayas & Burkhas India",
+    description:
+      "Handcrafted luxury Abayas, Burkhas, Niqabs & Hijabs in Korean Nida & Saudi Crepe. Pan-India delivery with Cash on Delivery.",
     images: [
       {
         url: "/og-image.jpg",
@@ -66,23 +88,42 @@ export const metadata: Metadata = {
         height: 630,
         alt: "ALSayyedah — Your Modest Identity",
       },
+      {
+        url: "/logo.png",
+        width: 512,
+        height: 512,
+        alt: "ALSayyedah Official Logo",
+      },
     ],
   },
-  
+
   // Twitter
   twitter: {
     card: "summary_large_image",
-    title: "ALSayyedah — Your Modest Identity",
-    description: "Premium Abaya, Burkha, Niqab & Hijab. Handcrafted modest fashion.",
+    title: "ALSayyedah — Luxury Abayas, Burkhas, Niqabs & Hijabs India",
+    description:
+      "Handcrafted modest wear in Korean Nida & Saudi Crepe. Pan-India shipping & COD available.",
     images: ["/og-image.jpg"],
   },
-  
-  // Icons
+
+  // Icons — multiple-of-48px square PNGs + ICO for Google Search Favicon & iOS/Android
   icons: {
-    icon: "/icon.svg",
-    apple: "/apple-icon.svg",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/icon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  
+
+  appleWebApp: {
+    capable: true,
+    title: "ALSayyedah",
+    statusBarStyle: "default",
+  },
+
   // Robots
   robots: {
     index: true,
@@ -91,6 +132,8 @@ export const metadata: Metadata = {
       index: true,
       follow: true,
       "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
     },
   },
 
@@ -106,6 +149,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} overflow-x-clip max-w-full`}>
+      <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+      </head>
       <body
         className={`${italiana.variable} ${amiri.variable} ${playfair.variable} ${inter.variable} bg-cream text-taupe font-sans antialiased min-h-screen flex flex-col overflow-x-clip w-full max-w-full relative`}
       >

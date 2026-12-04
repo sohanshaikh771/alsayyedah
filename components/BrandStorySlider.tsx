@@ -49,7 +49,7 @@ export default function BrandStorySlider({ images }: { images: string[] }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={activeSrc}
-          alt="ALSayyedah"
+          alt="ALSayyedah artisanal modest wear craftsmanship India"
           onError={() => handleImageError(activeSrc)}
           className="w-full h-full object-cover"
         />
@@ -63,7 +63,7 @@ export default function BrandStorySlider({ images }: { images: string[] }) {
         <motion.img
           key={activeSrc}
           src={activeSrc}
-          alt={`ALSayyedah ${safeIndex + 1}`}
+          alt={`ALSayyedah modest atelier lookbook ${safeIndex + 1}`}
           onError={() => handleImageError(activeSrc)}
           className="absolute inset-0 w-full h-full object-cover"
           initial={{ opacity: 0, scale: 1.03 }}

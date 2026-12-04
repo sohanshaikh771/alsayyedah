@@ -26,6 +26,7 @@ import { Product } from "@/lib/products-firestore";
 import { Category } from "@/lib/categories-firestore";
 import { SiteContent, defaultContent } from "@/lib/content-firestore";
 import { BRAND, getDynamicBrand } from "@/lib/constants";
+import { HOME_FAQS } from "@/lib/seo-data";
 import {
   StoreSettings,
   defaultSettings,
@@ -654,6 +655,65 @@ export default function HomeClient({
             </div>
           </section>
         )}
+        {/* 5.5 MODEST WEAR CONCIERGE FAQ (native <details> — searchable & Google FAQPage synced) */}
+        <section
+          id="faq"
+          aria-labelledby="home-faq-heading"
+          className="w-full max-w-full bg-cream border-b border-sand/50 py-14 sm:py-16 overflow-hidden"
+        >
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-8 sm:mb-10">
+              <div className="flex items-center justify-center gap-3 mb-2.5">
+                <span className="w-8 h-[1px] bg-gold/60" />
+                <span className="text-[10px] sm:text-xs tracking-[0.35em] text-[#9A7432] uppercase font-semibold">
+                  Shopping Concierge
+                </span>
+                <span className="w-8 h-[1px] bg-gold/60" />
+              </div>
+              <h2
+                id="home-faq-heading"
+                className="font-serif text-3xl sm:text-4xl text-taupe"
+              >
+                Sizing, Fabrics &amp; Delivery Questions
+              </h2>
+              <p className="text-sm text-taupe/75 mt-2 max-w-lg mx-auto">
+                Everything you need to choose the ideal modest fit and fabric before ordering.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {HOME_FAQS.map((faq) => (
+                <details
+                  key={faq.id}
+                  id={faq.id}
+                  className="seo-faq group bg-beige/60 border border-sand rounded-xl open:border-gold/70 open:bg-beige transition-colors"
+                >
+                  <summary className="px-5 py-4 flex items-center gap-3 cursor-pointer text-left font-serif text-base sm:text-lg font-medium text-taupe select-none">
+                    <ChevronDown
+                      className="faq-chevron w-4 h-4 text-[#9A7432] flex-shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{faq.question}</span>
+                  </summary>
+                  <div className="px-5 pb-4 pl-12 text-xs sm:text-sm text-taupe/80 leading-relaxed font-sans">
+                    {faq.answer}
+                  </div>
+                </details>
+              ))}
+            </div>
+
+            <div className="mt-7 text-center">
+              <Link
+                href="/shop"
+                className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-taupe hover:text-gold transition-colors underline underline-offset-4"
+              >
+                <span>Browse All Abayas, Burkhas, Hijabs &amp; Niqabs</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </section>
+
         {/* 6. NEWSLETTER STYLE CIRCLE */}
         <NewsletterSignup />
       </main>

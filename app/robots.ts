@@ -16,5 +16,6 @@ export default function robots(): MetadataRoute.Robots {
       ],
     },
     sitemap: "https://alsayyedah.us.ci/sitemap.xml",
+    host: "https://alsayyedah.us.ci",
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -491,7 +492,9 @@ Please let me know how to proceed with payment and shipping.`;
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={img}
-                            alt={`${product.name} - ${index + 1}`}
+                            alt={`${product.name}${
+                              product.fabric ? ` in ${product.fabric}` : ""
+                            } — Photo ${index + 1} | ALSayyedah`}
                             className="w-full h-full object-cover select-none"
                             onError={() => handleImageError(index)}
                           />
@@ -598,9 +601,12 @@ Please let me know how to proceed with payment and shipping.`;
           className="space-y-6"
         >
           <div>
-            <span className="text-xs font-semibold uppercase tracking-widest text-[#9A7432] block mb-2">
+            <Link
+              href={`/shop?c=${encodeURIComponent(product.category)}`}
+              className="text-xs font-semibold uppercase tracking-widest text-[#9A7432] hover:text-taupe transition-colors inline-block mb-2"
+            >
               {product.category}
-            </span>
+            </Link>
             <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl text-taupe tracking-tight leading-tight">
               {product.name}
             </h1>
@@ -926,13 +932,21 @@ Please let me know how to proceed with payment and shipping.`;
                   <p>
                     Designed with a modest, non-cling drape and full coverage suitable for everyday grace as well as special gatherings.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowSizeGuide(true)}
-                    className="text-xs font-medium text-taupe underline hover:text-gold transition-colors cursor-pointer"
-                  >
-                    Open Height-to-Abaya-Length Size Chart →
-                  </button>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowSizeGuide(true)}
+                      className="text-xs font-medium text-taupe underline hover:text-gold transition-colors cursor-pointer"
+                    >
+                      Open Height-to-Abaya-Length Size Chart →
+                    </button>
+                    <Link
+                      href="/size-guide"
+                      className="text-xs font-medium text-[#9A7432] underline hover:text-taupe transition-colors"
+                    >
+                      Full Size &amp; Fabric Guide →
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>

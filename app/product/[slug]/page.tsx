@@ -12,6 +12,8 @@ import {
   Product,
 } from "@/lib/products-firestore";
 import { getProductReviewStats } from "@/lib/reviews-firestore";
+import { getStoreSettings, defaultSettings } from "@/lib/settings-firestore";
+import { SITE_URL, buildOrganizationJsonLd } from "@/lib/seo-data";
 
 export const revalidate = 0;
 
@@ -46,8 +48,15 @@ export async function generateMetadata({
     const primaryImage = product.images?.[0] || "/og-image.jpg";
 
     return {
-      title: product.name,
+      title: `${product.name} — Buy ${product.category.charAt(0).toUpperCase() + product.category.slice(1)} Online`,
       description,
+      keywords: [
+        product.name,
+        `${product.category} online india`,
+        product.fabric ? `${product.fabric} ${product.category}` : "korean nida abaya",
+        "ALSayyedah",
+        "modest fashion india",
+      ],
       alternates: {
         canonical: `/product/${product.slug}`,
       },
@@ -91,14 +100,27 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   let initialRelated: Product[] = [];
-  let reviewStats = { count: 0, average: 0 };
+  let reviewStats: {
+    count: number;
+    average: number;
+    recentReviews?: Array<{
+      author: string;
+      rating: number;
+      title?: string;
+      comment: string;
+      datePublished?: string;
+    }>;
+  } = { count: 0, average: 0, recentReviews: [] };
+  let storeSettings = defaultSettings;
 
   try {
-    const [categoryList, stats] = await Promise.all([
+    const [categoryList, stats, liveSettings] = await Promise.all([
       getProductsByCategory(product.category).catch(() => []),
       getProductReviewStats(product.id),
+      getStoreSettings().catch(() => defaultSettings),
     ]);
     reviewStats = stats;
+    storeSettings = liveSettings;
 
     let related = categoryList.filter((p) => p.id !== product.id);
     if (related.length < 4) {
@@ -111,15 +133,27 @@ export default async function ProductPage({ params }: ProductPageProps) {
     console.warn("ProductPage secondary SSR fetch warning:", err);
   }
 
-  const productUrl = `https://alsayyedah.us.ci/product/${product.slug}`;
+  const productUrl = `${SITE_URL}/product/${product.slug}`;
   const productImages =
     product.images && product.images.length > 0
       ? product.images
-      : ["https://alsayyedah.us.ci/og-image.jpg"];
+      : [`${SITE_URL}/og-image.jpg`];
+
+  const shippingFee =
+    typeof storeSettings.shippingCharge === "number"
+      ? storeSettings.shippingCharge
+      : 99;
+  const freeAbove =
+    typeof storeSettings.freeShippingAbove === "number"
+      ? storeSettings.freeShippingAbove
+      : 1999;
+  const effectiveShippingRate = product.price >= freeAbove ? 0 : shippingFee;
+  const priceValidUntil = `${new Date().getFullYear() + 1}-12-31`;
 
   const productSchema: Record<string, unknown> = {
     "@type": "Product",
     url: productUrl,
+    mainEntityOfPage: productUrl,
     name: product.name,
     description:
       product.description?.trim() ||
@@ -130,18 +164,42 @@ export default async function ProductPage({ params }: ProductPageProps) {
     material: product.fabric || undefined,
     brand: {
       "@type": "Brand",
-      name: "ALSayyedah",
+      name: storeSettings.storeName || "ALSayyedah",
     },
     offers: {
       "@type": "Offer",
       url: productUrl,
       priceCurrency: "INR",
       price: product.price,
+      priceValidUntil,
       availability:
         product.stock > 0
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
       itemCondition: "https://schema.org/NewCondition",
+      seller: {
+        "@id": `${SITE_URL}/#organization`,
+      },
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: effectiveShippingRate,
+          currency: "INR",
+        },
+        shippingDestination: {
+          "@type": "DefinedRegion",
+          addressCountry: "IN",
+        },
+      },
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "IN",
+        returnPolicyCategory:
+          "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: 7,
+        returnMethod: "https://schema.org/ReturnByMail",
+      },
     },
   };
 
@@ -149,13 +207,34 @@ export default async function ProductPage({ params }: ProductPageProps) {
     productSchema.aggregateRating = {
       "@type": "AggregateRating",
       ratingValue: reviewStats.average,
+      bestRating: 5,
+      worstRating: 1,
       reviewCount: reviewStats.count,
     };
+    if (reviewStats.recentReviews && reviewStats.recentReviews.length > 0) {
+      productSchema.review = reviewStats.recentReviews.map((r) => ({
+        "@type": "Review",
+        author: {
+          "@type": "Person",
+          name: r.author,
+        },
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue: r.rating,
+          bestRating: 5,
+          worstRating: 1,
+        },
+        ...(r.title ? { name: r.title } : {}),
+        ...(r.comment ? { reviewBody: r.comment } : {}),
+        ...(r.datePublished ? { datePublished: r.datePublished } : {}),
+      }));
+    }
   }
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
+      buildOrganizationJsonLd(storeSettings),
       productSchema,
       {
         "@type": "BreadcrumbList",
