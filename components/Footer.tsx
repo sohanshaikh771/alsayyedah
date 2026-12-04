@@ -41,10 +41,10 @@ export default function Footer() {
       className="bg-taupe text-cream border-t border-gold/20 mt-auto w-full max-w-full overflow-hidden"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-12">
-        {/* Main Grid: 2 columns on mobile (Brand spans 2), balanced 4 columns on desktop */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-12 lg:gap-8 text-left">
-          {/* Brand — full width on mobile, 4/12 on desktop */}
-          <div className="col-span-2 lg:col-span-4 flex flex-col items-start">
+        {/* Main Grid: 2 columns on mobile (Brand spans 2), 4 columns on desktop */}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 lg:gap-10 text-left">
+          {/* Brand — full width on mobile, 2/4 on desktop */}
+          <div className="col-span-2 lg:col-span-2 flex flex-col items-start">
             <Link href="/" className="inline-block group">
               <div>
                 <div className="flex items-center gap-3">
@@ -68,11 +68,11 @@ export default function Footer() {
               </div>
             </Link>
 
-            <p className="text-cream/80 text-xs md:text-sm mt-3 max-w-xs font-sans leading-relaxed">
+            <p className="text-cream/80 text-xs md:text-sm mt-3 max-w-xs md:max-w-sm font-sans leading-relaxed">
               Premium modest fashion crafted with love for the modern woman. Delivered across India.
             </p>
 
-            {/* Social icons & WhatsApp CTA inline on wider screens */}
+            {/* Social icons & WhatsApp CTA */}
             <div className="flex flex-wrap items-center gap-2.5 mt-4">
               <a
                 href={instagramUrl}
@@ -115,54 +115,15 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Collections (compact category links) */}
-          <div className="col-span-1 lg:col-span-3 flex flex-col items-start">
-            <h4 className="text-xs font-semibold tracking-[0.15em] text-gold uppercase mb-3 font-sans">
-              COLLECTIONS
-            </h4>
-            <ul className="space-y-2 text-sm text-cream/80 font-sans flex flex-col items-start">
-              <li>
-                <Link href="/shop" className="hover:text-gold transition-colors">
-                  Shop All
-                </Link>
-              </li>
-              <li>
-                <Link href="/abaya" className="hover:text-gold transition-colors">
-                  Abayas
-                </Link>
-              </li>
-              <li>
-                <Link href="/burkha" className="hover:text-gold transition-colors">
-                  Burkhas &amp; Burqas
-                </Link>
-              </li>
-              <li>
-                <Link href="/hijab" className="hover:text-gold transition-colors">
-                  Hijabs
-                </Link>
-              </li>
-              <li>
-                <Link href="/niqab" className="hover:text-gold transition-colors">
-                  Niqabs
-                </Link>
-              </li>
-              <li>
-                <Link href="/khimar" className="hover:text-gold transition-colors">
-                  Khimars
-                </Link>
-              </li>
-            </ul>
-          </div>
-
           {/* Quick Links */}
-          <div className="col-span-1 lg:col-span-2 flex flex-col items-start">
+          <div className="col-span-1 flex flex-col items-start">
             <h4 className="text-xs font-semibold tracking-[0.15em] text-gold uppercase mb-3 font-sans">
               QUICK LINKS
             </h4>
             <ul className="space-y-2 text-sm text-cream/80 font-sans flex flex-col items-start">
               <li>
-                <Link href="/size-guide" className="hover:text-gold transition-colors">
-                  Size &amp; Fabric Guide
+                <Link href="/shop" className="hover:text-gold transition-colors">
+                  Shop All
                 </Link>
               </li>
               <li>
@@ -194,11 +155,11 @@ export default function Footer() {
           </div>
 
           {/* Get in Touch */}
-          <div className="col-span-2 lg:col-span-3 flex flex-col items-start">
+          <div className="col-span-1 flex flex-col items-start">
             <h4 className="text-xs font-semibold tracking-[0.15em] text-gold uppercase mb-3 font-sans">
               GET IN TOUCH
             </h4>
-            <div className="w-full grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3 text-sm text-cream/80 font-sans">
+            <div className="space-y-2.5 text-sm text-cream/80 font-sans flex flex-col items-start">
               <div>
                 <span className="block text-xs text-cream/65">WhatsApp / Call:</span>
                 <a
@@ -219,7 +180,7 @@ export default function Footer() {
                   {emailDisplay}
                 </a>
               </div>
-              <p className="text-xs text-cream/65">
+              <p className="text-xs text-cream/65 pt-0.5">
                 Mon–Sat, 10 AM – 8 PM
               </p>
             </div>
